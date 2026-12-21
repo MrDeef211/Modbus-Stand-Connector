@@ -1,14 +1,85 @@
-﻿using Modbus_Stand_Connector.Services;
-using Modbus_Stand_Connector.StandClient;
-using MSC.Modbus_Slave.Connection;
-using System.Globalization;
-using System.IO.Ports;
+﻿using System.IO.Ports;
 using System.Text;
-using System.Text.RegularExpressions;
+using Modbus_Stand_Connector.Services;
+using MSC.Modbus_Slave.Connection;
 
-internal class TM12Client(IRegisterParser parser) : IClient
+namespace Modbus_Stand_Connector.StandClient
 {
-    public void Start();
-    public void Stop();
-    public void Dispose();
+    internal class TM12Client(IRegisterParser parser, Configuration configuration) : IClient
+    {        
+        private const int BaudRate = 9600;
+
+        private readonly IRegisterParser _parser = parser;
+        private readonly StringBuilder _line = new(capacity: 96);
+        private readonly object _sync = new();
+        private SerialPort? _port;
+        private Thread? _thread;
+        private volatile bool _running;
+
+        public void Start()
+        {
+            lock (_sync)
+            {
+                if (_running) return;
+                _port = new SerialPort(configuration.StandPortName, BaudRate, Parity.None, 8, StopBits.One)
+                {
+                    Handshake = Handshake.None,
+                    Encoding = Encoding.GetEncoding(1251), 
+                    ReadTimeout = 500,                  
+                    WriteTimeout = 500,
+                };
+                _port.Open();
+                _line.Clear();
+
+                _running = true;
+                _thread = new Thread(ReceiveLoop) { IsBackground = true, Name = "TM12Client" };
+                _thread.Start();
+            }
+        }
+
+        public void Stop()
+        {
+            lock (_sync)
+            {
+                _running = false;
+                _thread?.Join(TimeSpan.FromSeconds(2));
+                _thread = null;
+                if (_port?.IsOpen == true) _port.Close();
+                _port?.Dispose();
+                _port = null;
+            }
+        }
+
+        public void Dispose() => Stop();
+
+        private void ReceiveLoop()
+        {
+            var buf = new char[256];
+            while (_running)
+            {
+                try
+                {
+                    int n = _port!.Read(buf, 0, buf.Length);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (buf[i] == '\n')
+                        {
+                            _parser.Parse(_line.ToString());
+                            _line.Clear();
+                        }
+                        else if (buf[i] != '\r') 
+                            _line.Append(buf[i]);
+                    }
+                }
+                catch (TimeoutException)
+                {
+                }
+                catch (Exception) when (_running)
+                {
+                    _line.Clear();
+                    Thread.Sleep(100);
+                }
+            }
+        }
+    }
 }

@@ -37,23 +37,36 @@ namespace MSC.Modbus_Slave.Connection
 
         public bool UseCRC { get; init; }
 
+        public string StandPortName 
+        { 
+            get;
+            init
+            {
+                if (value == string.Empty) throw new ArgumentOutOfRangeException(nameof(StandPortName), "Название порта не может быть пустой строкой");
+                field = value;
+            }
+        }
+
         public Configuration()
         {
             Port = 502;
             Id = 1;
             Timeout = 200;
             UseCRC = false;
+            StandPortName = "COM1";
         }
 
-        public Configuration(int port, byte id, int timeout, bool useCrc)
+        public Configuration(int port, byte id, int timeout, bool useCrc, string standPortName)
         {
             Port = port;
             Timeout = timeout;
             Id = id;
             UseCRC = useCrc;
+            StandPortName = standPortName;
         }
 
-        public Configuration(int port, byte id, TimeSpan timeout, bool useCrc) : this(port, id, timeout.Microseconds, useCrc) { }
+        public Configuration(int port, byte id, TimeSpan timeout, bool useCrc, string standPortName) 
+            : this(port, id, timeout.Microseconds, useCrc, standPortName) { }
 
 
 
