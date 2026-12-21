@@ -191,7 +191,7 @@ public sealed class ModbusRtuSlave : IConnection
             Array.Resize(ref pdu, 2 + fixedPart + dataLen);
             if (!ReadExact(stream, pdu, 2 + fixedPart, dataLen))
             {
-                pdu = Array.Empty<byte>();
+                pdu = [];
                 return false;
             }
         }

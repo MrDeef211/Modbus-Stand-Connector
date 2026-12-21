@@ -3,48 +3,78 @@ using Modbus_Stand_Connector.Services;
 using Modbus_Stand_Connector.StandClient;
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
+using System.Text;
 
-const string path = "";
-const int registersCount = 12; 
-
-// Инициализация
-var services = new ServiceCollection();
-
-services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
-services.AddSingleton(_ => ConfigurationReader.ReadConfiguration(path));
-services.AddSingleton<IRegisterParser, TM12MessageParser>();
-services.AddSingleton<IConnection, ModbusRtuSlave>();
-services.AddSingleton<IClient, TM12Client>();
-
-var serviceProvider = services.BuildServiceProvider();
-
-Configuration configuration = serviceProvider.GetRequiredService<Configuration>();
-IConnection connection = serviceProvider.GetRequiredService<IConnection>();
-
-// Запуск работы
-connection.Start();
-Console.WriteLine($"Slave запущен: 127.0.0.1:{configuration.Port}, адрес {configuration.Id}, регистров: {registersCount}");
-Console.WriteLine("Нажмите Esc для выхода.");
-
-while (true)
+public class Programm
 {
-    var keyInfo = Console.ReadKey(intercept: true);
-    if (keyInfo.Key == ConsoleKey.Escape)
-    {
-        Console.WriteLine("Вы уверены? \nEnter - Да \nEsc - Отмена");
-        keyInfo = Console.ReadKey(intercept: true);
-        if (keyInfo.Key == ConsoleKey.Enter)
-            break;
-        else
-        {
-            Console.Write($"\x1b[{3}A" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-            Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-            Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-            Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-            Console.Write($"\x1b[{3}A");
+    const string defaultPath = "Config.ini";
+    const int registersCount = 12;
 
+    public static void Main(string[] args)
+    {
+        string path = (args.Length > 0 && File.Exists(args[0])) ? args[0] : defaultPath;
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        ServiceProvider serviceProvider;
+        Configuration configuration;
+        try
+        {
+            // Инициализация
+            serviceProvider = InitializeServises(path);
+            configuration = serviceProvider.GetRequiredService<Configuration>();
         }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return;
+        }                
+
+        IConnection connection = serviceProvider.GetRequiredService<IConnection>();
+        IClient client = serviceProvider.GetRequiredService<IClient>();
+
+        // Запуск работы
+        connection.Start();
+        client.Start();
+        Console.WriteLine($"Slave запущен: 127.0.0.1:{configuration.Port}, адрес {configuration.Id}, регистров: {registersCount}");
+        Console.WriteLine("Нажмите Esc для выхода.");
+
+        while (true)
+        {
+            var keyInfo = Console.ReadKey(intercept: true);
+            if (keyInfo.Key == ConsoleKey.Escape)
+            {
+                Console.WriteLine("Вы уверены? \nEnter - Да \nEsc - Отмена");
+                keyInfo = Console.ReadKey(intercept: true);
+                if (keyInfo.Key == ConsoleKey.Enter)
+                    break;
+                else
+                {
+                    Console.Write($"\x1b[{3}A" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+                    Console.Write($"\x1b[{3}A");
+
+                }
+            }
+        }
+        client.Stop();
+        connection.Stop();
+    }
+
+    private static ServiceProvider InitializeServises(string path)
+    {
+        var services = new ServiceCollection();
+
+        services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
+        services.AddSingleton(_ => ConfigurationReader.ReadConfiguration(path));
+        services.AddSingleton<IRegisterParser, TM12MessageParser>();
+        services.AddSingleton<IConnection, ModbusRtuSlave>();
+        services.AddSingleton<IClient, TM12Client>();
+
+        return services.BuildServiceProvider();
     }
 }
-connection.Stop();
+
+
 
