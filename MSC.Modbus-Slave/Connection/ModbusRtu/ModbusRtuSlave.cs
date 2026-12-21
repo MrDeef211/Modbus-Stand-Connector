@@ -4,11 +4,6 @@ using System.Net.Sockets;
 
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
-/// <summary>
-/// ВАЖНО: поле Length у master'а из SsCore не всегда корректно (напр., в 0x10
-/// там константа 3), поэтому размер PDU вычислятся по коду функции, а Length
-/// используем только для неизвестных функций.
-/// </summary>
 public sealed class ModbusRtuSlave : IConnection
 {
     public const byte FnReadHolding = 0x03;
@@ -27,8 +22,9 @@ public sealed class ModbusRtuSlave : IConnection
     private readonly IRegisters _registers;
     private readonly byte _devId;
     private readonly bool _useCrc;
-    private readonly int _timeout;
-    private Thread? _thread;
+    private readonly int _timeout;              
+    private CancellationTokenSource? _stopCts;
+    private Task? _acceptTask;
     private volatile bool _running;
     private TcpClient? _currentClient;
 
@@ -55,57 +51,51 @@ public sealed class ModbusRtuSlave : IConnection
     {
         if (_running)
             return;
+        _stopCts = new CancellationTokenSource();
         _listener.Start();
         _running = true;
-        _thread = new Thread(AcceptLoop) { IsBackground = true, Name = "ModbusTcpSlave" };
-        _thread.Start();
+        _acceptTask = Task.Run(() => AcceptLoopAsync(_stopCts.Token));
     }
 
     public void Stop()
     {
+        if (!_running)
+            return;
         _running = false;
-        try
-        {
-            _listener.Stop();
-            _currentClient?.Close();
-        }
-        catch
-        {
-
-        }
-        _thread?.Join(TimeSpan.FromSeconds(2));
-        _thread = null;
+        _stopCts?.Cancel();
+        try { _listener.Stop(); } catch { }
+        try { _currentClient?.Close(); } catch { }
+        try { _acceptTask?.Wait(TimeSpan.FromSeconds(2)); } catch { }
+        _acceptTask = null;
+        _stopCts?.Dispose();
+        _stopCts = null;
     }
 
     public void Dispose() => Stop();
 
     // ────────────────────────── приём подключений ──────────────────────────
 
-    private void AcceptLoop()
+    private async Task AcceptLoopAsync(CancellationToken ct)
     {
-        while (_running)
+        while (!ct.IsCancellationRequested)
         {
             TcpClient client;
             try
             {
-                client = _listener.AcceptTcpClient();
+                client = await _listener.AcceptTcpClientAsync(ct);
             }
-            catch (SocketException)
-            {
-                break; 
-            }
-            catch (InvalidOperationException)
-            {
-                break;
-            }
+            catch (OperationCanceledException) { break; }
+            catch (SocketException) { break; }         
+            catch (InvalidOperationException) { break; }
 
             try
             {
                 _currentClient = client;
-                HandleConnection(client);
+                await HandleConnectionAsync(client, ct);
             }
             catch (Exception)
             {
+
             }
             finally
             {
@@ -115,14 +105,16 @@ public sealed class ModbusRtuSlave : IConnection
         }
     }
 
-    private void HandleConnection(TcpClient client)
+    private async Task HandleConnectionAsync(TcpClient client, CancellationToken ct)
     {
         using NetworkStream stream = client.GetStream();
         var hdr = new byte[MbapHdrSize];
+        var head = new byte[2];
+        var crcBuf = new byte[CrcSize];
 
-        while (_running)
+        while (!ct.IsCancellationRequested)
         {
-            if (!ReadExact(stream, hdr, 0, MbapHdrSize)) return;
+            if (!await ReadExactAsync(stream, hdr, ct)) return;
 
             ushort transactId = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(0, 2));
             ushort protId = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(2, 2));
@@ -131,82 +123,89 @@ public sealed class ModbusRtuSlave : IConnection
             if (protId != 0)
                 return;
 
-            var head = new byte[2];
-            if (!ReadExact(stream, head, 0, 2)) return;
+            if (!await ReadExactAsync(stream, head, ct)) return;
 
+            using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            writeCts.CancelAfter(_timeout);
 
-            if (!ReadPdu(stream, head[0], head[1], length, out byte[] pdu))
+            byte[]? pdu = await ReadPduAsync(stream, head[0], head[1], length, ct);
+            if (pdu == null)
                 return;
 
             if (_useCrc)
             {
-                var crcBuf = new byte[CrcSize];
-                if (!ReadExact(stream, crcBuf, 0, CrcSize)) return;
+                if (!await ReadExactAsync(stream, crcBuf, ct)) return;
                 if (ModbusCrc.Calc(pdu) != BitConverter.ToUInt16(crcBuf, 0))
                     continue;
             }
 
             byte[]? response = ProcessRequest(transactId, pdu);
-            if (response != null)
-                stream.Write(response, 0, response.Length);
+            if (response == null)
+                continue;   
+
+            try
+            {
+                await stream.WriteAsync(response, writeCts.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+
+                continue;
+            }
+            catch (IOException) { return; }
+            catch (ObjectDisposedException) { return; }
         }
     }
 
-    /// <summary>
-    /// Читает остаток PDU после UnitId+Fn. Для известных функций размер известен
-    /// заранее (для 0x10/0x17 — после чтения byteCount); для прочих берём Length.
-    /// </summary>
-    private static bool ReadPdu(NetworkStream stream, byte unitId, byte fn, ushort length, out byte[] pdu)
+    private static async ValueTask<byte[]?> ReadPduAsync(NetworkStream stream, byte unitId, byte fn, ushort length, CancellationToken ct)
     {
-        pdu = Array.Empty<byte>();
-
         int fixedPart;
         int byteCountPos;
         switch (fn)
         {
-            case FnReadHolding:
-                fixedPart = 4; byteCountPos = -1; break;
-            case FnWriteMultiple:
-                fixedPart = 5; byteCountPos = 6; break;
-            case FnWriteRead:
-                fixedPart = 9; byteCountPos = 10; break;
+            case FnReadHolding: fixedPart = 4; byteCountPos = -1; break;
+            case FnWriteMultiple: fixedPart = 5; byteCountPos = 6; break;
+            case FnWriteRead: fixedPart = 9; byteCountPos = 10; break;
             default:
-                if (length < 2 || length > MaxPduSize) return false;
+                if (length < 2 || length > MaxPduSize) return null;
                 fixedPart = length - 2; byteCountPos = -1; break;
         }
 
-        pdu = new byte[2 + fixedPart];
+        var pdu = new byte[2 + fixedPart];
         pdu[0] = unitId;
         pdu[1] = fn;
-        if (!ReadExact(stream, pdu, 2, fixedPart))
-        {
-            pdu = Array.Empty<byte>();
-            return false;
-        }
+        if (!await ReadExactAsync(stream, pdu, 2, fixedPart, ct))
+            return null;
 
         if (byteCountPos >= 0)
         {
             int dataLen = pdu[byteCountPos];
-            if (2 + fixedPart + dataLen > MaxPduSize) return false; // мусор
+            if (2 + fixedPart + dataLen > MaxPduSize) return null; // мусор
             Array.Resize(ref pdu, 2 + fixedPart + dataLen);
-            if (!ReadExact(stream, pdu, 2 + fixedPart, dataLen))
-            {
-                pdu = [];
-                return false;
-            }
+            if (!await ReadExactAsync(stream, pdu, 2 + fixedPart, dataLen, ct))
+                return null;
         }
-        return true;
+        return pdu;
     }
 
     /// <summary>
-    /// Читает ровно count байт, начиная с offset; false — разрыв/ошибка соединения.
+    /// Читает ровно count байт с offset; false — разрыв/ошибка/отмена.
     /// </summary>
-    private static bool ReadExact(NetworkStream stream, byte[] buf, int offset, int count)
+    private static async ValueTask<bool> ReadExactAsync(Stream stream, byte[] buf, CancellationToken ct)
+        => await ReadExactAsync(stream, buf, 0, buf.Length, ct);
+
+    private static async ValueTask<bool> ReadExactAsync(Stream stream, byte[] buf, int offset, int count, CancellationToken ct)
     {
         int read = 0;
         while (read < count)
         {
-            int n = stream.Read(buf, offset + read, count - read);
+            int n;
+            try
+            {
+                n = await stream.ReadAsync(buf.AsMemory(offset + read, count - read), ct);
+            }
+            catch (IOException) { return false; }
+            catch (ObjectDisposedException) { return false; }
             if (n == 0)
                 return false;
             read += n;
@@ -270,7 +269,6 @@ public sealed class ModbusRtuSlave : IConnection
         if (qty == 0 || start + qty > _registers.Count)
             return MakeException(transactId, FnWriteMultiple, ExIllegalAddress);
 
-
         ushort[] all = _registers.GetAll();
         for (int i = 0; i < qty; i++)
             all[start + i] = BinaryPrimitives.ReadUInt16BigEndian(req.Slice(7 + i * 2, 2));
@@ -315,6 +313,10 @@ public sealed class ModbusRtuSlave : IConnection
     }
 
     // ────────────────────────── сервис ──────────────────────────
+
+    /// <summary>
+    /// Исключение
+    /// </summary>
     private byte[] MakeException(ushort transactId, byte fn, byte errCode)
     {
         var body = new byte[3];
@@ -325,8 +327,7 @@ public sealed class ModbusRtuSlave : IConnection
     }
 
     /// <summary>
-    /// Обертывает PDU в MBAP-заголовок
-    /// и при включённом флаге дописывает CRC16 в конец кадра.
+    /// Обертывает PDU в MBAP-заголовок; при включённом флаге дописывает CRC16.
     /// </summary>
     private byte[] MakeFrame(ushort transactId, ReadOnlySpan<byte> body)
     {
