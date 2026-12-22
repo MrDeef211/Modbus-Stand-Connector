@@ -3,7 +3,7 @@ using Modbus_Stand_Connector.Services;
 using Modbus_Stand_Connector.StandClient;
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
-using MSC.Modbus_Slave.Connection.Registers;
+using MSC.Modbus_Slave.Registers;
 using System.Text;
 
 public class Programm
@@ -28,7 +28,7 @@ public class Programm
         {
             Console.WriteLine(ex.Message);
             return;
-        }                
+        }
 
         IConnection connection = serviceProvider.GetRequiredService<IConnection>();
         IClient client = serviceProvider.GetRequiredService<IClient>();
@@ -67,7 +67,7 @@ public class Programm
     {
         var services = new ServiceCollection();
 
-        services.AddSingleton<IRegisters>(_ => new TestRegisterBlock(registersCount));
+        services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
         services.AddSingleton(_ => ConfigurationReader.ReadConfiguration(path));
         services.AddSingleton<IRegisterParser, TM12MessageParser>();
         services.AddSingleton<IConnection, ModbusRtuSlave>();

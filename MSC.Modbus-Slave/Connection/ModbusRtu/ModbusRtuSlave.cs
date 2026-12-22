@@ -1,4 +1,4 @@
-using MSC.Modbus_Slave.Connection.Registers;
+using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
@@ -278,7 +278,7 @@ public sealed class ModbusRtuSlave : IConnection
         var body = new byte[6];
         body[0] = _devId;
         body[1] = FnWriteMultiple;
-        req.Slice(2, 4).CopyTo(body);
+        req.Slice(2, 4).CopyTo(body.AsSpan(2));
         return MakeFrame(transactId, body);
     }
 

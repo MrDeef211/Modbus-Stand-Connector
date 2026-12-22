@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace MSC.Modbus_Slave.Connection.Registers
+namespace MSC.Modbus_Slave.Registers
 {
     public class TestRegisterBlock : IRegisters
     {

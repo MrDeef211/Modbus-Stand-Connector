@@ -1,17 +1,16 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using MSC.Modbus_Slave.Connection.Registers;
+using MSC.Modbus_Slave.Registers;
 
 namespace Modbus_Stand_Connector.Services
 {
-    internal class TM12MessageParser(IRegisters registers) : IRegisterParser
+    public class TM12MessageParser(IRegisters registers) : IRegisterParser
     {
         private const ushort BaseAddress = 0;     
 
         private const double Scale = 100.0;
-        private const short CodeError = short.MinValue;  // 0x8000 — ошибка канала ("******")
-        private const short CodeAbsent = short.MaxValue;  // 0x7FFF — канал не участвует (6 пробелов)
+        private const short CodeAbsent = short.MinValue;  // 0x8000 — канал не участвует (6 пробелов)
 
         private readonly IRegisters _registers = registers;
         private TimeSpan _lastTime;
@@ -29,7 +28,7 @@ namespace Modbus_Stand_Connector.Services
                 short raw = channels[ch].State switch
                 {
                     ChannelState.Ok => (short)(channels[ch].Value * Scale),
-                    ChannelState.Error => CodeError,
+                    ChannelState.Error => (short)all[ch],
                     _ => CodeAbsent,
                 };
                 all[ch] = (ushort)raw;
@@ -51,7 +50,6 @@ namespace Modbus_Stand_Connector.Services
                 short raw = (short)all[BaseAddress + ch];
                 string field = raw switch
                 {
-                    CodeError => "******",
                     CodeAbsent => "      ",
                     _ => (raw / Scale).ToString("F2", CultureInfo.InvariantCulture).PadLeft(6),
                 };
