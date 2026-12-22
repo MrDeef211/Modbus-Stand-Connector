@@ -1,5 +1,4 @@
 <Solution>
   <Project Path="Modbus-Stand-Connector/Modbus-Stand-Connector.csproj" />
   <Project Path="MSC.Modbus-Slave/MSC.Modbus-Slave.csproj" />
-  <Project Path="MSC.Stand-Connector/MSC.Stand-Connector.csproj" />
 </Solution>

@@ -5,7 +5,7 @@ using MSC.Modbus_Slave.Connection;
 
 namespace Modbus_Stand_Connector.StandClient
 {
-    internal class TM12Client(IRegisterParser parser, Configuration configuration) : IClient
+    internal class TM12SerialClient(IRegisterParser parser, Configuration configuration) : IClient
     {        
         private const int BaudRate = 9600;
 
@@ -29,6 +29,8 @@ namespace Modbus_Stand_Connector.StandClient
                     WriteTimeout = 500,
                 };
                 _port.Open();
+                _port.DtrEnable = true;
+                _port.RtsEnable = true;
                 _line.Clear();
 
                 _running = true;
@@ -74,7 +76,7 @@ namespace Modbus_Stand_Connector.StandClient
                 catch (TimeoutException)
                 {
                 }
-                catch (Exception) when (_running)
+                catch (Exception ex) when (_running)
                 {
                     _line.Clear();
                     Thread.Sleep(100);

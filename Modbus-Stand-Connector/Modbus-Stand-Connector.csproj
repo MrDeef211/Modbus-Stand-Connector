@@ -17,7 +17,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MSC.Modbus-Slave\MSC.Modbus-Slave.csproj" />
-    <ProjectReference Include="..\MSC.Stand-Connector\MSC.Stand-Connector.csproj" />
   </ItemGroup>
 
 </Project>

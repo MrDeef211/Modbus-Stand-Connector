@@ -1,7 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using MSC.Modbus_Slave.Connection.ModbusRtu;
+using MSC.Modbus_Slave.Connection.Registers;
 
 namespace Modbus_Stand_Connector.Services
 {

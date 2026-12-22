@@ -1,3 +1,4 @@
+using MSC.Modbus_Slave.Connection.Registers;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
