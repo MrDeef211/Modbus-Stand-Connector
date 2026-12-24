@@ -13,14 +13,14 @@ public class ModbusRtuSlaveCrcTests : IDisposable
     private const byte DevId = 1;
 
     private readonly RegisterBlock _registers = new(12);
-    private readonly ModbusRtuSlave _slave;
+    private readonly ModbusTcpSlave _slave;
     private readonly TcpClient _client;
     private readonly NetworkStream _stream;
 
     public ModbusRtuSlaveCrcTests()
     {
         var config = new Configuration(GetFreePort(), DevId, 200, useCrc: true, "COM1");
-        _slave = new ModbusRtuSlave(config, _registers);
+        _slave = new ModbusTcpSlave(config, _registers);
         _slave.Start();
 
         _client = new TcpClient();
@@ -39,17 +39,17 @@ public class ModbusRtuSlaveCrcTests : IDisposable
     public async Task BadCrc_Ignored_GoodCrc_Answered()
     {
         // 1. Кадр с испорченным CRC — игнор, ответа нет
-        var bad = BuildRequestWithCrc(1, DevId, ModbusRtuSlave.FnReadHolding, 0, 0, 0, 1);
+        var bad = BuildRequestWithCrc(1, DevId, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 1);
         bad[^1] ^= 0xFF;
         await _stream.WriteAsync(bad);
         await AssertNoResponseAsync();
 
         // 2. Корректный кадр — ответ приходит, и в ответе валидный CRC
-        await _stream.WriteAsync(BuildRequestWithCrc(2, DevId, ModbusRtuSlave.FnReadHolding, 0, 0, 0, 1));
+        await _stream.WriteAsync(BuildRequestWithCrc(2, DevId, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 1));
         var (tid, pdu, respCrc) = await ReadFrameWithCrcAsync();
 
         Assert.Equal((ushort)2, tid);
-        Assert.Equal(ModbusRtuSlave.FnReadHolding, pdu[1]);
+        Assert.Equal(ModbusTcpSlave.FnReadHolding, pdu[1]);
         Assert.Equal(ModbusCrc.Calc(pdu), respCrc); // CRC ответа посчитан по PDU
     }
 

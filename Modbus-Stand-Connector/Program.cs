@@ -6,6 +6,8 @@ using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Registers;
 using System.Text;
 
+namespace Modbus_Stand_Connector;
+
 public class Programm
 {
     const string defaultPath = "Config.ini";
@@ -70,12 +72,9 @@ public class Programm
         services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
         services.AddSingleton(_ => ConfigurationReader.ReadConfiguration(path));
         services.AddSingleton<IRegisterParser, TM12MessageParser>();
-        services.AddSingleton<IConnection, ModbusRtuSlave>();
+        services.AddSingleton<IConnection, ModbusTcpSlave>();
         services.AddSingleton<IClient, TM12SerialClient>();
 
         return services.BuildServiceProvider();
     }
 }
-
-
-

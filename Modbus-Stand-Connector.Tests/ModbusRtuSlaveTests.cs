@@ -20,7 +20,7 @@ public class ModbusRtuSlaveTests : IDisposable
 
     private static readonly RegisterBlock SharedRegisters = new(12);
     private static readonly int SharedPort = GetFreePort();
-    private static readonly ModbusRtuSlave SharedSlave = CreateSlave(SharedPort);
+    private static readonly ModbusTcpSlave SharedSlave = CreateSlave(SharedPort);
 
     private readonly TcpClient _client;
     private readonly NetworkStream _stream;
@@ -33,10 +33,10 @@ public class ModbusRtuSlaveTests : IDisposable
         _stream = _client.GetStream();
     }
 
-    private static ModbusRtuSlave CreateSlave(int port)
+    private static ModbusTcpSlave CreateSlave(int port)
     {
         var config = new Configuration(port, DevId, 200, useCrc: false, "COM1");
-        var slave = new ModbusRtuSlave(config, SharedRegisters);
+        var slave = new ModbusTcpSlave(config, SharedRegisters);
         slave.Start();
         return slave;
     }
@@ -50,12 +50,12 @@ public class ModbusRtuSlaveTests : IDisposable
     {
         SharedRegisters.SetAll(new ushort[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120 });
 
-        await SendAsync(BuildRequest(1, DevId, ModbusRtuSlave.FnReadHolding, 0, 0, 0, 4));
+        await SendAsync(BuildRequest(1, DevId, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 4));
         var (tid, pdu) = ParseFrame(await ReadFrameAsync());
 
         Assert.Equal((ushort)1, tid);
         Assert.Equal(DevId, pdu[0]);
-        Assert.Equal(ModbusRtuSlave.FnReadHolding, pdu[1]);
+        Assert.Equal(ModbusTcpSlave.FnReadHolding, pdu[1]);
         Assert.Equal(8, pdu[2]); // byte count
         Assert.Equal(new ushort[] { 10, 20, 30, 40 }, ReadRegs(pdu.AsSpan(3)));
     }
@@ -63,10 +63,10 @@ public class ModbusRtuSlaveTests : IDisposable
     [Fact]
     public async Task ReadHolding_OutOfRange_ReturnsException02()
     {
-        await SendAsync(BuildRequest(2, DevId, ModbusRtuSlave.FnReadHolding, 0, 10, 0, 5)); // 10+5 > 12
+        await SendAsync(BuildRequest(2, DevId, ModbusTcpSlave.FnReadHolding, 0, 10, 0, 5)); // 10+5 > 12
         var (_, pdu) = ParseFrame(await ReadFrameAsync());
 
-        Assert.Equal((byte)(0x80 | ModbusRtuSlave.FnReadHolding), pdu[1]);
+        Assert.Equal((byte)(0x80 | ModbusTcpSlave.FnReadHolding), pdu[1]);
         Assert.Equal(0x02, pdu[2]); // illegal address
     }
 
@@ -75,7 +75,7 @@ public class ModbusRtuSlaveTests : IDisposable
     [Fact]
     public async Task WriteMultiple_WritesRegisters_AndEchoesRange()
     {
-        var req = BuildRequest(3, DevId, ModbusRtuSlave.FnWriteMultiple,
+        var req = BuildRequest(3, DevId, ModbusTcpSlave.FnWriteMultiple,
             0, 2,             // start = 2
             0, 2,             // qty = 2
             4,                // byte count
@@ -86,7 +86,7 @@ public class ModbusRtuSlaveTests : IDisposable
         var (tid, pdu) = ParseFrame(await ReadFrameAsync());
 
         Assert.Equal((ushort)3, tid);
-        Assert.Equal(new byte[] { DevId, ModbusRtuSlave.FnWriteMultiple, 0, 2, 0, 2 }, pdu);
+        Assert.Equal(new byte[] { DevId, ModbusTcpSlave.FnWriteMultiple, 0, 2, 0, 2 }, pdu);
         Assert.Equal(777, SharedRegisters[2]);
         Assert.Equal(888, SharedRegisters[3]);
     }
@@ -96,7 +96,7 @@ public class ModbusRtuSlaveTests : IDisposable
     {
         // byteCount=6 при qty=2, но кадр ПОЛНЫЙ (6 байт данных досылаем) —
         // иначе slave по дизайну ждал бы недостающие байты (Length не доверяем).
-        var req = BuildRequest(4, DevId, ModbusRtuSlave.FnWriteMultiple,
+        var req = BuildRequest(4, DevId, ModbusTcpSlave.FnWriteMultiple,
             0, 0,             // start = 0
             0, 2,             // qty = 2  -> ожидается byteCount = 4
             6,                // byteCount = 6 (!)
@@ -105,7 +105,7 @@ public class ModbusRtuSlaveTests : IDisposable
         await SendAsync(req);
         var (_, pdu) = ParseFrame(await ReadFrameAsync());
 
-        Assert.Equal((byte)(0x80 | ModbusRtuSlave.FnWriteMultiple), pdu[1]);
+        Assert.Equal((byte)(0x80 | ModbusTcpSlave.FnWriteMultiple), pdu[1]);
         Assert.Equal(0x03, pdu[2]); // illegal value
     }
 
@@ -116,7 +116,7 @@ public class ModbusRtuSlaveTests : IDisposable
     {
         SharedRegisters.SetAll(new ushort[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120 });
 
-        var req = BuildRequest(5, DevId, ModbusRtuSlave.FnWriteRead,
+        var req = BuildRequest(5, DevId, ModbusTcpSlave.FnWriteRead,
             0, 0, 0, 2,   // read start 0, qty 2
             0, 4, 0, 2,   // write start 4, qty 2
             4,
@@ -127,7 +127,7 @@ public class ModbusRtuSlaveTests : IDisposable
         var (tid, pdu) = ParseFrame(await ReadFrameAsync());
 
         Assert.Equal((ushort)5, tid);
-        Assert.Equal(ModbusRtuSlave.FnWriteRead, pdu[1]);
+        Assert.Equal(ModbusTcpSlave.FnWriteRead, pdu[1]);
         Assert.Equal(1111, SharedRegisters[4]);
         Assert.Equal(2222, SharedRegisters[5]);
         Assert.Equal(new ushort[] { 10, 20 }, ReadRegs(pdu.AsSpan(3))); // старые значения рег. 0..1
@@ -148,11 +148,11 @@ public class ModbusRtuSlaveTests : IDisposable
     [Fact]
     public async Task WrongUnitId_NoResponse_AndStreamStaysInSync()
     {
-        await SendAsync(BuildRequest(7, 99, ModbusRtuSlave.FnReadHolding, 0, 0, 0, 1));
+        await SendAsync(BuildRequest(7, 99, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 1));
         await AssertNoResponseAsync();
 
         // следующий корректный запрос должен быть обработан — рассинхрона нет
-        await SendAsync(BuildRequest(8, DevId, ModbusRtuSlave.FnReadHolding, 0, 0, 0, 1));
+        await SendAsync(BuildRequest(8, DevId, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 1));
         var (tid, _) = ParseFrame(await ReadFrameAsync());
         Assert.Equal((ushort)8, tid);
     }
@@ -162,7 +162,7 @@ public class ModbusRtuSlaveTests : IDisposable
     {
         // мастер из SsCore пишет Length=3 при PDU большего размера — slave должен
         // вычислять размер строго по коду функции
-        var pdu = new byte[] { DevId, ModbusRtuSlave.FnWriteMultiple, 0, 2, 0, 2, 4, 0x03, 0x09, 0x03, 0x78 };
+        var pdu = new byte[] { DevId, ModbusTcpSlave.FnWriteMultiple, 0, 2, 0, 2, 4, 0x03, 0x09, 0x03, 0x78 };
         var frame = new byte[6 + pdu.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(0, 2), 9);   // tid
         BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(2, 2), 0);   // proto
@@ -173,7 +173,7 @@ public class ModbusRtuSlaveTests : IDisposable
         var (tid, resp) = ParseFrame(await ReadFrameAsync());
 
         Assert.Equal((ushort)9, tid);
-        Assert.Equal(new byte[] { DevId, ModbusRtuSlave.FnWriteMultiple, 0, 2, 0, 2 }, resp);
+        Assert.Equal(new byte[] { DevId, ModbusTcpSlave.FnWriteMultiple, 0, 2, 0, 2 }, resp);
         Assert.Equal(777, SharedRegisters[2]);
     }
 

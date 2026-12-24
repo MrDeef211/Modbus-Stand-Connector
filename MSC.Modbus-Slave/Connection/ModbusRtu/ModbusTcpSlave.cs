@@ -5,7 +5,7 @@ using System.Net.Sockets;
 
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
-public sealed class ModbusRtuSlave : IConnection
+public sealed class ModbusTcpSlave : IConnection
 {
     public const byte FnReadHolding = 0x03;
     public const byte FnWriteMultiple = 0x10;
@@ -32,12 +32,12 @@ public sealed class ModbusRtuSlave : IConnection
     /// <summary>
     /// Slave на localhost.
     /// </summary>
-    public ModbusRtuSlave(Configuration configuration, IRegisters registers)
+    public ModbusTcpSlave(Configuration configuration, IRegisters registers)
         : this(IPAddress.Loopback, configuration, registers)
     {
     }
 
-    public ModbusRtuSlave(IPAddress ip, Configuration configuration, IRegisters registers)
+    public ModbusTcpSlave(IPAddress ip, Configuration configuration, IRegisters registers)
     {
         if (configuration.Id == 0 || configuration.Id > 247)
             throw new ArgumentOutOfRangeException(nameof(configuration.Id), "Адрес slave'а должен быть в диапазоне 1..247.");
@@ -124,7 +124,7 @@ public sealed class ModbusRtuSlave : IConnection
             if (protId != 0)
                 return;
 
-            if (!await ReadExactAsync(stream, head, ct)) return;
+              if (!await ReadExactAsync(stream, head, ct)) return;
 
             using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             writeCts.CancelAfter(_timeout);

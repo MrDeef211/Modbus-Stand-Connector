@@ -51,7 +51,7 @@ namespace MSC.Modbus_Slave.Connection
         {
             Port = 502;
             Id = 1;
-            Timeout = 200;
+            Timeout = 500;
             UseCRC = false;
             StandPortName = "COM1";
         }

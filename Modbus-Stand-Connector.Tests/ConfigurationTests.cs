@@ -11,7 +11,7 @@ public class ConfigurationTests
         var c = new Configuration();
         Assert.Equal(502, c.Port);
         Assert.Equal((byte)1, c.Id);
-        Assert.Equal(200, c.Timeout);
+        Assert.Equal(500, c.Timeout);
         Assert.False(c.UseCRC);
         Assert.Equal("COM1", c.StandPortName);
     }

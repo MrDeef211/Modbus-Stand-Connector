@@ -76,7 +76,7 @@ namespace Modbus_Stand_Connector.StandClient
                 catch (TimeoutException)
                 {
                 }
-                catch (Exception ex) when (_running)
+                catch (Exception) when (_running)
                 {
                     _line.Clear();
                     Thread.Sleep(100);
