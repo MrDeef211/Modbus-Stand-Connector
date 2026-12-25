@@ -66,10 +66,10 @@ namespace Modbus_Stand_Connector.Services
         private double ReadDouble(Span<ushort> numbers)
         {
             Span<byte> bytes = stackalloc byte[8];
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(0, 2), registers[0]);
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(2, 2), registers[1]);
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(4, 2), registers[2]);
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(6, 2), registers[3]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(0, 2), numbers[0]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(2, 2), numbers[1]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(4, 2), numbers[2]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(6, 2), numbers[3]);
             return BinaryPrimitives.ReadDoubleBigEndian(bytes);
         }
 
