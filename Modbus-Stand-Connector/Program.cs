@@ -3,6 +3,7 @@ using Modbus_Stand_Connector.Services;
 using Modbus_Stand_Connector.StandClient;
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
+using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Text;
 
@@ -67,13 +68,28 @@ public class Programm
 
     private static ServiceProvider InitializeServises(string path)
     {
+        Configuration configuration = ConfigurationReader.ReadConfiguration(path);
+
         var services = new ServiceCollection();
 
         services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
-        services.AddSingleton(_ => ConfigurationReader.ReadConfiguration(path));
-        services.AddSingleton<IRegisterParser, TM12MessageParser>();
+
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Stand);
+
+        switch (configuration.StandType.ToUpperInvariant())
+        {
+            case "TM12":
+                services.AddSingleton<IRegisterParser, TM12MessageParser>();
+                services.AddSingleton<IClient, TM12SerialClient>();
+                break;
+
+            default:
+                throw new InvalidDataException(
+                    $"Неизвестный тип стенда '{configuration.StandType}'.");
+        }
+
         services.AddSingleton<IConnection, ModbusTcpSlave>();
-        services.AddSingleton<IClient, TM12SerialClient>();
 
         return services.BuildServiceProvider();
     }

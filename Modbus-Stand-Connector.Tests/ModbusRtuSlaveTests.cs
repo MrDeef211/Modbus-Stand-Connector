@@ -1,5 +1,6 @@
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
+using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net;
@@ -35,7 +36,7 @@ public class ModbusRtuSlaveTests : IDisposable
 
     private static ModbusTcpSlave CreateSlave(int port)
     {
-        var config = new Configuration(port, DevId, 200, useCrc: false, "COM1");
+        var config = new Configuration(IPAddress.Loopback, port, DevId, 200, useCrc: false, "TM12", new());
         var slave = new ModbusTcpSlave(config, SharedRegisters);
         slave.Start();
         return slave;
@@ -48,7 +49,7 @@ public class ModbusRtuSlaveTests : IDisposable
     [Fact]
     public async Task ReadHolding_ReturnsRegisterValues()
     {
-        SharedRegisters.SetAll(new ushort[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120 });
+        SharedRegisters.SetAll([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]);
 
         await SendAsync(BuildRequest(1, DevId, ModbusTcpSlave.FnReadHolding, 0, 0, 0, 4));
         var (tid, pdu) = ParseFrame(await ReadFrameAsync());
@@ -114,7 +115,7 @@ public class ModbusRtuSlaveTests : IDisposable
     [Fact]
     public async Task WriteRead_WritesAndReadsBack()
     {
-        SharedRegisters.SetAll(new ushort[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120 });
+        SharedRegisters.SetAll([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]);
 
         var req = BuildRequest(5, DevId, ModbusTcpSlave.FnWriteRead,
             0, 0, 0, 2,   // read start 0, qty 2

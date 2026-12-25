@@ -1,3 +1,4 @@
+using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net;
@@ -40,7 +41,7 @@ public sealed class ModbusTcpSlave : IConnection
     public ModbusTcpSlave(IPAddress ip, Configuration configuration, IRegisters registers)
     {
         if (configuration.Id == 0 || configuration.Id > 247)
-            throw new ArgumentOutOfRangeException(nameof(configuration.Id), "Адрес slave'а должен быть в диапазоне 1..247.");
+            throw new ArgumentOutOfRangeException(nameof(configuration), "Адрес slave'а должен быть в диапазоне 1..247.");
         _devId = configuration.Id;
         _registers = registers ?? throw new ArgumentNullException(nameof(registers));
         _useCrc = configuration.UseCRC;

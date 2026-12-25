@@ -1,4 +1,6 @@
 using MSC.Modbus_Slave.Connection;
+using MSC.Modbus_Slave.Model;
+using System.Net;
 using Xunit;
 
 namespace Modbus_Stand_Connector.Tests;
@@ -13,14 +15,14 @@ public class ConfigurationTests
         Assert.Equal((byte)1, c.Id);
         Assert.Equal(500, c.Timeout);
         Assert.False(c.UseCRC);
-        Assert.Equal("COM1", c.StandPortName);
+        Assert.Equal("COM1", c.Stand.StandPortName);
     }
 
     [Fact]
     public void Port_Zero_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration { Port = 0 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(-1, 1, 200, false, "COM1"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(IPAddress.Loopback, -1, 1, 200, false, "TM12", new()));
     }
 
     [Fact]
@@ -38,6 +40,6 @@ public class ConfigurationTests
     [Fact]
     public void StandPortName_Empty_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration { StandPortName = "" });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new StandConfiguration { StandPortName = "" });
     }
 }

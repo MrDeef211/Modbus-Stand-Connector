@@ -1,17 +1,15 @@
 ﻿using System.IO.Ports;
 using System.Text;
 using Modbus_Stand_Connector.Services;
-using MSC.Modbus_Slave.Connection;
+using MSC.Modbus_Slave.Model;
 
 namespace Modbus_Stand_Connector.StandClient
 {
-    internal class TM12SerialClient(IRegisterParser parser, Configuration configuration) : IClient
+    internal class TM12SerialClient(IRegisterParser parser, StandConfiguration configuration) : IClient
     {        
-        private const int BaudRate = 9600;
-
         private readonly IRegisterParser _parser = parser;
         private readonly StringBuilder _line = new(capacity: 96);
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private SerialPort? _port;
         private Thread? _thread;
         private volatile bool _running;
@@ -21,10 +19,15 @@ namespace Modbus_Stand_Connector.StandClient
             lock (_sync)
             {
                 if (_running) return;
-                _port = new SerialPort(configuration.StandPortName, BaudRate, Parity.None, 8, StopBits.One)
+                _port = new SerialPort(
+                    configuration.StandPortName, 
+                    configuration.BaudRate, 
+                    configuration.Parity, 
+                    configuration.DataBits, 
+                    (StopBits)configuration.StopBits)
                 {
-                    Handshake = Handshake.None,
-                    Encoding = Encoding.GetEncoding(1251), 
+                    Handshake = configuration.Handshake,
+                    Encoding = Encoding.GetEncoding(configuration.Encoding), 
                     ReadTimeout = 500,                  
                     WriteTimeout = 500,
                 };

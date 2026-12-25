@@ -1,5 +1,6 @@
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
+using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net;
@@ -19,7 +20,7 @@ public class ModbusRtuSlaveCrcTests : IDisposable
 
     public ModbusRtuSlaveCrcTests()
     {
-        var config = new Configuration(GetFreePort(), DevId, 200, useCrc: true, "COM1");
+        var config = new Configuration(IPAddress.Loopback, GetFreePort(), DevId, 200, useCrc: true, "TM12", new());
         _slave = new ModbusTcpSlave(config, _registers);
         _slave.Start();
 
