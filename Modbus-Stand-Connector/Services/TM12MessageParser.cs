@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using MSC.Modbus_Slave.Registers;
@@ -7,10 +8,7 @@ namespace Modbus_Stand_Connector.Services
 {
     public class TM12MessageParser(IRegisters registers) : IRegisterParser
     {
-        private const ushort BaseAddress = 0;     
-
-        private const double Scale = 100.0;
-        private const short CodeAbsent = short.MinValue;  // 0x8000 — канал не участвует (6 пробелов)
+        private const double CodeAbsent = double.NaN;  
 
         private readonly IRegisters _registers = registers;
         private TimeSpan _lastTime;
@@ -23,15 +21,22 @@ namespace Modbus_Stand_Connector.Services
             _lastTime = time;
 
             ushort[] all = _registers.GetAll();
-            for (int ch = 0; ch < 12; ch++)
+            Span<ushort> number = stackalloc ushort[4];
+            for(int ch = 0; ch < 12; ch++)
             {
-                short raw = channels[ch].State switch
+                switch (channels[ch].State)
                 {
-                    ChannelState.Ok => (short)(channels[ch].Value * Scale),
-                    ChannelState.Error => (short)all[ch],
-                    _ => CodeAbsent,
-                };
-                all[ch] = (ushort)raw;
+                    case ChannelState.Ok:
+                        WriteDouble(channels[ch].Value, number);
+                        break;
+                    case ChannelState.Error:
+                        all.AsSpan(ch * 4, 4).CopyTo(number);
+                        break;
+                    default:
+                        WriteDouble(CodeAbsent, number);
+                        break;
+                }
+                number.CopyTo(all.AsSpan(ch * 4, 4));
             }
             _registers.SetAll(all);
         }
@@ -47,15 +52,35 @@ namespace Modbus_Stand_Connector.Services
             ushort[] all = _registers.GetAll();
             for (int ch = 0; ch < 12; ch++)
             {
-                short raw = (short)all[BaseAddress + ch];
-                string field = raw switch
+                double value = ReadDouble(all.AsSpan(ch * 4, 4));
+                string field = value switch
                 {
                     CodeAbsent => "      ",
-                    _ => (raw / Scale).ToString("F2", CultureInfo.InvariantCulture).PadLeft(6),
+                    _ => value.ToString("F2", CultureInfo.InvariantCulture).PadLeft(6),
                 };
                 sb.Append(' ').Append(field);
             }
             return sb.ToString();
+        }
+
+        private double ReadDouble(Span<ushort> numbers)
+        {
+            Span<byte> bytes = stackalloc byte[8];
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(0, 2), registers[0]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(2, 2), registers[1]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(4, 2), registers[2]);
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.Slice(6, 2), registers[3]);
+            return BinaryPrimitives.ReadDoubleBigEndian(bytes);
+        }
+
+        private void WriteDouble(double value, Span<ushort> numbers)
+        {
+            Span<byte> bytes = stackalloc byte[8];
+            BinaryPrimitives.WriteDoubleBigEndian(bytes, value);
+            numbers[0] = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(0, 2));
+            numbers[1] = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(2, 2));
+            numbers[2] = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(4, 2));
+            numbers[3] = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(6, 2));
         }
 
         private enum ChannelState { Ok, Error, Absent }

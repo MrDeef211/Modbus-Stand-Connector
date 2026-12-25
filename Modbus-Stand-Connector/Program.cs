@@ -12,7 +12,7 @@ namespace Modbus_Stand_Connector;
 public class Programm
 {
     const string defaultPath = "Config.ini";
-    const int registersCount = 12;
+    const int registersCount = 48;
 
     public static void Main(string[] args)
     {
