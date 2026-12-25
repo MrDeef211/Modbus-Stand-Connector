@@ -22,7 +22,7 @@ public class ConfigurationTests
     public void Port_Zero_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration { Port = 0 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(IPAddress.Loopback, -1, 1, 200, false, "TM12", new()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(IPAddress.Loopback, -1, 1, 200, false, "TM12", ConnectionType.Serial, new()));
     }
 
     [Fact]

@@ -5,7 +5,7 @@ using MSC.Modbus_Slave.Model;
 
 namespace Modbus_Stand_Connector.StandClient
 {
-    internal class TM12SerialClient(IRegisterParser parser, StandConfiguration configuration) : IClient
+    internal class SerialTerminalClient(IRegisterParser parser, StandConfiguration configuration) : IClient
     {        
         private readonly IRegisterParser _parser = parser;
         private readonly StringBuilder _line = new(capacity: 96);
@@ -37,7 +37,7 @@ namespace Modbus_Stand_Connector.StandClient
                 _line.Clear();
 
                 _running = true;
-                _thread = new Thread(ReceiveLoop) { IsBackground = true, Name = "TM12Client" };
+                _thread = new Thread(ReceiveLoop) { IsBackground = true, Name = $"{configuration.StandPortName}TerminalClient" };
                 _thread.Start();
             }
         }

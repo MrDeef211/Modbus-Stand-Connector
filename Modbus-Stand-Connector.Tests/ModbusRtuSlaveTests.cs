@@ -36,7 +36,7 @@ public class ModbusRtuSlaveTests : IDisposable
 
     private static ModbusTcpSlave CreateSlave(int port)
     {
-        var config = new Configuration(IPAddress.Loopback, port, DevId, 200, useCrc: false, "TM12", new());
+        var config = new Configuration(IPAddress.Loopback, port, DevId, 200, useCrc: false, "TM12", ConnectionType.Serial, new());
         var slave = new ModbusTcpSlave(config, SharedRegisters);
         slave.Start();
         return slave;

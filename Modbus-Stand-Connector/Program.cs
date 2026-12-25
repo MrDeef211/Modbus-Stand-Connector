@@ -81,12 +81,22 @@ public class Programm
         {
             case "TM12":
                 services.AddSingleton<IRegisterParser, TM12MessageParser>();
-                services.AddSingleton<IClient, TM12SerialClient>();
                 break;
 
             default:
                 throw new InvalidDataException(
                     $"Неизвестный тип стенда '{configuration.StandType}'.");
+        }
+
+        switch (configuration.ConnectionType)
+        {
+            case ConnectionType.Serial:
+                services.AddSingleton<IClient, SerialTerminalClient>();
+                break;
+
+            default:
+                throw new InvalidDataException(
+                    $"Неизвестный тип соединения '{configuration.StandType}'.");
         }
 
         services.AddSingleton<IConnection, ModbusTcpSlave>();

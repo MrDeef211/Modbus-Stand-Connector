@@ -1,5 +1,6 @@
 ﻿using IniParser;
 using IniParser.Model;
+using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Model;
 using System.IO.Ports;
 using System.Net;
@@ -38,8 +39,13 @@ namespace Modbus_Stand_Connector.Services
             string? timeoutS = data["Modbus"]["Timeout"];
             string? crcS = data["Modbus"]["UseSrc"];
 
-            string? portNameS = data["Stand"]["PortName"];
             string? typeS = data["Stand"]["Type"];
+            string? connectionS = data["Stand"]["Connection"];
+            string? portNameS = data["Stand"]["PortName"];
+            string? standIPS = data["Stand"]["IP"];
+            string? standPortS = data["Stand"]["Port"];
+
+
 
             if (string.IsNullOrWhiteSpace(typeS))
             {
@@ -48,11 +54,27 @@ namespace Modbus_Stand_Connector.Services
                     "обязательное поле 'Type'.");
             }
 
-            if (string.IsNullOrWhiteSpace(portNameS))
+            if (!Enum.TryParse(connectionS, true, out ConnectionType connection) ||
+                !Enum.IsDefined(typeof(ConnectionType), connection))
             {
                 throw new InvalidDataException(
                     $"В файле '{path}' в блоке [Stand] отсутствует " +
-                    "обязательное поле 'PortName'.");
+                    "или записано некорректно обязательное поле 'Connection'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(portNameS))
+            {
+                portNameS = null;
+            }
+
+            if (!IPAddress.TryParse(standIPS, out IPAddress? standIP))
+            {
+                standIP = null;
+            }
+
+            if (!int.TryParse(standPortS, out int standPort))
+            {
+                standPort = -1;
             }
 
             string standBlock = $"Stand.{typeS}";
@@ -64,6 +86,7 @@ namespace Modbus_Stand_Connector.Services
             string? flowControlS = data[standBlock]["FlowControl"];
             string? handshakeS = data[standBlock]["Handshake"];
             string? encodingS = data[standBlock]["Encoding"];
+            string? lineCapacityS = data[standBlock]["LineCapacity"];
 
             if (!IPAddress.TryParse(ipS, out IPAddress? ip))
             {
@@ -121,6 +144,13 @@ namespace Modbus_Stand_Connector.Services
                     "или записано некорректно обязательное поле 'Encoding'.");
             }
 
+            if (!int.TryParse(lineCapacityS, out int lineCapacity))
+            {
+                throw new InvalidDataException(
+                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
+                    "или записано некорректно обязательное поле 'LineCapacity'.");
+            }
+
             if (!Enum.TryParse(parityS, true, out Parity parity) ||
                 !Enum.IsDefined(typeof(Parity), parity))
             {
@@ -149,12 +179,15 @@ namespace Modbus_Stand_Connector.Services
 
             var standConfiguration = new StandConfiguration(
                 portNameS,
+                standIP,
+                standPort == -1 ? null : standPort,
                 baudRate,
                 stopBits,
                 dataBits,
                 parity,
                 handshake,
-                encoding)
+                encoding,
+                lineCapacity)
             {
                 FlowControl = flowControl
             };
@@ -166,6 +199,7 @@ namespace Modbus_Stand_Connector.Services
                 timeout,
                 useCrc,
                 typeS,
+                connection,
                 standConfiguration);
         }
     }

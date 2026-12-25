@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MSC.Modbus_Slave.Connection;
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Text;
@@ -50,10 +51,14 @@ namespace MSC.Modbus_Slave.Model
             }
         }
 
+        public ConnectionType ConnectionType { get; init; }
+
+
         public StandConfiguration Stand { get; init; }
 
         public Configuration()
         {
+            ConnectionType = ConnectionType.Serial;
             IP = IPAddress.Loopback;
             Port = 502;
             Id = 1;
@@ -63,7 +68,7 @@ namespace MSC.Modbus_Slave.Model
             Stand = new();
         }
 
-        public Configuration(IPAddress ip, int port, byte id, int timeout, bool useCrc, string standType, StandConfiguration stand)
+        public Configuration(IPAddress ip, int port, byte id, int timeout, bool useCrc, string standType, ConnectionType connectionType, StandConfiguration stand)
         {
             IP = ip;
             Port = port;
@@ -71,13 +76,8 @@ namespace MSC.Modbus_Slave.Model
             Id = id;
             UseCRC = useCrc;
             StandType = standType;
+            ConnectionType = connectionType;
             Stand = stand;
         }
-
-        public Configuration(IPAddress ip, int port, byte id, TimeSpan timeout, bool useCrc, string standType, StandConfiguration stand) 
-            : this(ip, port, id, timeout.Microseconds, useCrc, standType, stand) { }
-
-
-
     }
 }

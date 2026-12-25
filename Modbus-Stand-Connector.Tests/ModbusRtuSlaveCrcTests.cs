@@ -20,7 +20,7 @@ public class ModbusRtuSlaveCrcTests : IDisposable
 
     public ModbusRtuSlaveCrcTests()
     {
-        var config = new Configuration(IPAddress.Loopback, GetFreePort(), DevId, 200, useCrc: true, "TM12", new());
+        var config = new Configuration(IPAddress.Loopback, GetFreePort(), DevId, 200, useCrc: true, "TM12", ConnectionType.Serial, new());
         _slave = new ModbusTcpSlave(config, _registers);
         _slave.Start();
 
