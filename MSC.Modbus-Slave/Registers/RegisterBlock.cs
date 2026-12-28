@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 namespace MSC.Modbus_Slave.Registers;
 
 public sealed class RegisterBlock : IRegisters
@@ -5,11 +6,14 @@ public sealed class RegisterBlock : IRegisters
     private readonly ushort[] _data;
     static ReaderWriterLockSlim _sync = new ReaderWriterLockSlim();
 
-    public RegisterBlock(int count)
+    private readonly ILogger? _logger;
+
+    public RegisterBlock(int count, ILogger? logger = null)
     {
         if (count <= 0)
             throw new ArgumentOutOfRangeException(nameof(count), "Количество регистров должно быть положительным.");
         _data = new ushort[count];
+        _logger = logger;
     }
 
     public int Count
@@ -35,7 +39,12 @@ public sealed class RegisterBlock : IRegisters
             _sync.EnterReadLock();
             try
             {
-                lock (_sync) return _data[index];
+                lock (_sync)
+                {
+                    ushort value = _data[index];
+                    _logger?.LogTrace("Прочитан регистр {Index}: {Value}.", index, value);
+                    return value;
+                }
             }
             finally
             {
@@ -47,7 +56,11 @@ public sealed class RegisterBlock : IRegisters
             _sync.EnterWriteLock();
             try
             {
-                lock (_sync) _data[index] = value;
+                lock (_sync)
+                {
+                    _data[index] = value;
+                    _logger?.LogTrace("Записан регистр {Index}: {Value}.", index, value);
+                }
             }
             finally
             {
@@ -61,7 +74,9 @@ public sealed class RegisterBlock : IRegisters
         _sync.EnterReadLock();
         try
         {
-            return (ushort[])_data.Clone();
+            ushort[] snapshot = (ushort[])_data.Clone();
+            _logger?.LogTrace("Прочитаны все регистры ({Count} шт.).", snapshot.Length);
+            return snapshot;
         }
         finally
         {
@@ -77,6 +92,7 @@ public sealed class RegisterBlock : IRegisters
         try
         {
             values.CopyTo(_data);
+            _logger?.LogTrace("Перезаписан весь блок регистров ({Count} шт.).", values.Length);
         }
         finally
         {

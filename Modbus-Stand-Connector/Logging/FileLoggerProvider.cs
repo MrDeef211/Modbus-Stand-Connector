@@ -5,7 +5,7 @@ namespace Modbus_Stand_Connector.Logging;
 
 /// <summary>
 /// Провайдер логирования в файл. Файл всегда создаётся заново при запуске,
-/// а ротация проверяется не чаще чем раз в 100 записей.
+/// а размер проверяется не чаще чем раз в 100 записей.
 /// </summary>
 public sealed class FileLoggerProvider : ILoggerProvider
 {
@@ -90,15 +90,18 @@ public sealed class FileLoggerProvider : ILoggerProvider
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            _entriesUntilCheck--;
-            if (_entriesUntilCheck <= 0)
-            {
-                _entriesUntilCheck = _checkInterval;
-                if (ShouldRotate())
-                    OpenNewFile();
-            }
+            DateTimeOffset nowLocal = _timeProvider.GetLocalNow();
+            DateTimeOffset nowUtc = nowLocal.ToUniversalTime();
 
-            string timestamp = _timeProvider.GetLocalNow().ToString("yyyy-MM-dd HH:mm:ss.fff");
+            _entriesUntilCheck--;
+            bool checkSize = _entriesUntilCheck <= 0;
+            if (checkSize)
+                _entriesUntilCheck = _checkInterval;
+
+            if (ShouldRotateByAge(nowUtc) || (checkSize && ShouldRotateBySize()))
+                OpenNewFile(nowLocal);
+
+            string timestamp = nowLocal.ToString("yyyy-MM-dd HH:mm:ss.fff");
             _writer!.Write(timestamp);
             _writer.Write(" [");
             _writer.Write(logLevel);
@@ -112,19 +115,20 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private bool ShouldRotate()
-    {
-        if (_currentFilePath is null) return true;
-        if (_timeProvider.GetUtcNow() - _currentFileCreatedUtc > _maxFileAge) return true;
-        return new FileInfo(_currentFilePath).Length > _maxFileSizeBytes;
-    }
+    private bool ShouldRotateByAge(DateTimeOffset nowUtc) =>
+        _currentFilePath is null || nowUtc - _currentFileCreatedUtc > _maxFileAge;
 
-    private void OpenNewFile()
+    private bool ShouldRotateBySize() =>
+        _currentFilePath is null || new FileInfo(_currentFilePath).Length > _maxFileSizeBytes;
+
+    private void OpenNewFile(DateTimeOffset? nowLocal = null)
     {
         _writer?.Dispose();
         Directory.CreateDirectory(_logsDirectory);
+        _entriesUntilCheck = _checkInterval;
 
-        string baseName = _timeProvider.GetLocalNow().ToString("yyyy-MM-dd_HH-mm-ss");
+        DateTimeOffset localTime = nowLocal ?? _timeProvider.GetLocalNow();
+        string baseName = localTime.ToString("yyyy-MM-dd_HH-mm-ss");
         string path = Path.Combine(_logsDirectory, baseName + ".log");
         int suffix = 1;
         while (File.Exists(path))
@@ -135,7 +139,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             AutoFlush = true
         };
         _currentFilePath = path;
-        _currentFileCreatedUtc = _timeProvider.GetUtcNow();
+        _currentFileCreatedUtc = localTime.ToUniversalTime();
     }
 
     private sealed class FileLogger(FileLoggerProvider owner, string categoryName) : ILogger
