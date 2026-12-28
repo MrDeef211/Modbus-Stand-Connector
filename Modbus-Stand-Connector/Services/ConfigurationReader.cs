@@ -68,7 +68,8 @@ internal static class ConfigurationReader
             ParseRequiredEnum<Parity>(data[standBlock]["Parity"], path, standBlock, "Parity"),
             ParseRequiredEnum<Handshake>(data[standBlock]["Handshake"], path, standBlock, "Handshake"),
             ParseInt(data[standBlock]["Encoding"], path, standBlock, "Encoding"),
-            ParseInt(data[standBlock]["LineCapacity"], path, standBlock, "LineCapacity"))
+            ParseInt(data[standBlock]["LineCapacity"], path, standBlock, "LineCapacity"),
+            ParseInt(data[standBlock]["IndicationsCount"], path, standBlock, "IndicationsCount"))
         {
             FlowControl = ParseRequiredEnum<FlowControl>(
                 data[standBlock]["FlowControl"], path, standBlock, "FlowControl")

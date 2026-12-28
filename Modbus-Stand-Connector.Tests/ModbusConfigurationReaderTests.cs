@@ -57,6 +57,7 @@ public class ModbusConfigurationReaderTests
             Handshake = None
             Encoding = 1251
             LineCapacity = 96
+            IndicationsCount = 12
             """);
         return path;
     }

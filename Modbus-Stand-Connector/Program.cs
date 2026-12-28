@@ -13,7 +13,6 @@ namespace Modbus_Stand_Connector;
 public class Programm
 {
     const string defaultPath = "Config.ini";
-    const int registersCount = 48;
 
     public static void Main(string[] args)
     {
@@ -74,10 +73,12 @@ public class Programm
 
         var services = new ServiceCollection();
 
-        services.AddSingleton<IRegisters>(_ => new RegisterBlock(registersCount));
-
         services.AddSingleton(configuration);
         services.AddSingleton(configuration.Stand);
+
+        services.AddSingleton<IRegisters>(_ => new RegisterBlock(configuration.Stand.IndicationsCount * 4));
+
+
 
         switch (configuration.StandType.ToUpperInvariant())
         {

@@ -101,6 +101,18 @@ namespace MSC.Modbus_Slave.Model
             }
         }
 
+        public int IndicationsCount
+        {
+            get;
+            init
+            {
+                if (value < 1) throw new ArgumentOutOfRangeException(
+                    nameof(IndicationsCount),
+                    "Количество показателей не может быть меньше нуля");
+                field = value;
+            }
+        }
+
         public StandConfiguration()
         {
             StandPortName = "COM1";
@@ -113,6 +125,7 @@ namespace MSC.Modbus_Slave.Model
             Handshake = Handshake.None;
             Encoding = 1251;
             LineCapacity = 96;
+            IndicationsCount = 12;
         }
 
         public StandConfiguration(
@@ -125,7 +138,8 @@ namespace MSC.Modbus_Slave.Model
             Parity parity, 
             Handshake handshake, 
             int? encoding, 
-            int? lineCapacity)
+            int? lineCapacity,
+            int indicationsCount)
         {
             StandPortName = standPortName ?? "COM1";
             IP = address ?? IPAddress.Loopback;
@@ -137,6 +151,7 @@ namespace MSC.Modbus_Slave.Model
             Handshake = handshake;
             Encoding = encoding ?? 1251;
             LineCapacity = lineCapacity ?? 96;
+            IndicationsCount = indicationsCount;
         }
     }
 }
