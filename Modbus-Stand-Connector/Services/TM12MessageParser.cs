@@ -1,4 +1,5 @@
-﻿using System.Buffers.Binary;
+using Microsoft.Extensions.Logging;
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -6,7 +7,7 @@ using MSC.Modbus_Slave.Registers;
 
 namespace Modbus_Stand_Connector.Services
 {
-    public class TM12MessageParser(IRegisters registers) : IRegisterParser
+    public class TM12MessageParser(IRegisters registers, ILogger<TM12MessageParser>? logger = null) : IRegisterParser
     {
         private const double CodeAbsent = double.NaN;  
 
@@ -16,7 +17,10 @@ namespace Modbus_Stand_Connector.Services
         public void Parse(string line)
         {
             if (!TryParseRow(line, out var time, out var channels))
+            {
+                logger?.LogDebug("Строка ТМ-12 не разобрана (служебная или неверный формат): {Line}", line);
                 return;
+            }
 
             _lastTime = time;
 
@@ -39,6 +43,8 @@ namespace Modbus_Stand_Connector.Services
                 number.CopyTo(all.AsSpan(ch * 4, 4));
             }
             _registers.SetAll(all);
+            logger?.LogDebug("Строка ТМ-12 разобрана: время {Time}, обработано каналов: 12, регистры 0–{LastRegister} обновлены.",
+                time.ToString(@"hh\:mm\:ss"), all.Length - 1);
         }
 
         /// <summary>

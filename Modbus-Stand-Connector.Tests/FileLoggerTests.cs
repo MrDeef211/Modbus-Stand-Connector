@@ -1,6 +1,8 @@
 using Xunit;
 using Microsoft.Extensions.Logging;
 using Modbus_Stand_Connector.Logging;
+using MSC.Modbus_Slave.Connection.ModbusBase;
+using MSC.Modbus_Slave.Registers;
 
 namespace Modbus_Stand_Connector.Tests;
 
@@ -102,7 +104,7 @@ public class FileLoggerTests
     }
 
     [Fact]
-    public void FileLoggerProvider_RotatesAfterMoreThanDay_AtHundredthEntry()
+    public void FileLoggerProvider_RotatesAfterMoreThanDay_OnVeryNextEntry()
     {
         string directory = CreateTempDirectory();
         try
@@ -113,13 +115,36 @@ public class FileLoggerTests
             string? firstFile = provider.CurrentFilePath;
 
             timeProvider.Advance(TimeSpan.FromHours(25));
-            for (int i = 0; i < 99; i++)
-                logger.LogInformation("Запись {Index}", i);
+            logger.LogInformation("Запись сразу после превышения суток");
 
-            Assert.Equal(firstFile, provider.CurrentFilePath);
-
-            logger.LogInformation("Сотая запись");
             Assert.NotEqual(firstFile, provider.CurrentFilePath);
+            Assert.Equal(2, Directory.GetFiles(directory, "*.log").Length);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+
+    [Fact]
+    public void ModbusProcessing_WritesDebugAndTraceLogs_WhenEnabled()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            string? filePath;
+            using (var provider = new FileLoggerProvider(directory, LogLevel.Trace))
+            {
+                filePath = provider.CurrentFilePath;
+                var registers = new RegisterBlock(12, provider.CreateLogger("RegisterBlock"));
+                var processor = new ModbusRequestProcessor(1, registers, provider.CreateLogger("Processor"));
+                processor.Process([1, 0x03, 0, 0, 0, 2]);
+            }
+
+            string content = File.ReadAllText(filePath!);
+            Assert.Contains("Чтение holding-регистров", content);
+            Assert.Contains("Modbus PDU ответа сформирован", content);
         }
         finally
         {

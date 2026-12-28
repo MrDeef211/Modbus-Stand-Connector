@@ -72,7 +72,9 @@ namespace Modbus_Stand_Connector.StandClient
                     {
                         if (buf[i] == '\n')
                         {
-                            _parser.Parse(_line.ToString());
+                            string receivedLine = _line.ToString();
+                            logger?.LogDebug("Получена строка от стенда ({PortName}): {Line}", configuration.StandPortName, receivedLine);
+                            _parser.Parse(receivedLine);
                             _line.Clear();
                         }
                         else if (buf[i] != '\r') 

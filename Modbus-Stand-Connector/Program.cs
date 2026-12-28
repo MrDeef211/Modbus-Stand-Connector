@@ -97,7 +97,9 @@ public class Programm
         services.AddSingleton(configuration);
         services.AddSingleton(configuration.Stand);
 
-        services.AddSingleton<IRegisters>(_ => new RegisterBlock(configuration.Stand.IndicationsCount * 4));
+        services.AddSingleton<IRegisters>(sp => new RegisterBlock(
+            configuration.Stand.IndicationsCount * 4,
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<RegisterBlock>()));
 
 
 
