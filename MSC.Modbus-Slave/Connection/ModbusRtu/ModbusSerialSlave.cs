@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
@@ -9,6 +11,7 @@ namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 public sealed class ModbusSerialSlave : IConnection
 {
     private readonly Configuration _configuration;
+    private readonly ILogger _logger;
     private readonly ModbusRtuStreamHandler _handler;
     private readonly Lock _sync = new();
     private SerialPort? _port;
@@ -16,11 +19,13 @@ public sealed class ModbusSerialSlave : IConnection
     private Task? _receiveTask;
     private volatile bool _running;
 
-    public ModbusSerialSlave(Configuration configuration, IRegisters registers)
+    public ModbusSerialSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
     {
         _configuration = configuration;
+        _logger = loggerFactory?.CreateLogger<ModbusSerialSlave>() ?? NullLogger<ModbusSerialSlave>.Instance;
         _handler = new ModbusRtuStreamHandler(
-            new ModbusRequestProcessor(configuration.Id, registers), configuration.Timeout);
+            new ModbusRequestProcessor(configuration.Id, registers, loggerFactory?.CreateLogger<ModbusRequestProcessor>()),
+            configuration.Timeout, loggerFactory?.CreateLogger<ModbusRtuStreamHandler>());
     }
 
     public void Start()
@@ -40,6 +45,7 @@ public sealed class ModbusSerialSlave : IConnection
                 WriteTimeout = _configuration.Timeout > 0 ? _configuration.Timeout : 500
             };
             _port.Open();
+            _logger.LogDebug("Serial Modbus slave открыл порт {PortName}.", _configuration.ModbusPortName);
             _stopCts = new CancellationTokenSource();
             _running = true;
             _receiveTask = Task.Run(() => ReceiveLoopAsync(_stopCts.Token));
@@ -68,6 +74,6 @@ public sealed class ModbusSerialSlave : IConnection
     private async Task ReceiveLoopAsync(CancellationToken ct)
     {
         try { await _handler.HandleAsync(_port!.BaseStream, ct); }
-        catch (Exception) when (!ct.IsCancellationRequested) { }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { _logger.LogWarning(ex, "Ошибка цикла Serial Modbus slave."); }
     }
 }

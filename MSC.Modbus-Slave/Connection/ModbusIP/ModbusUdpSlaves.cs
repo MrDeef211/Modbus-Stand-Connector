@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Model;
@@ -8,20 +10,21 @@ using System.Net.Sockets;
 namespace MSC.Modbus_Slave.Connection.ModbusIP;
 
 /// <summary>Modbus UDP slave: MBAP поверх UDP.</summary>
-public sealed class ModbusUdpSlave(Configuration configuration, IRegisters registers)
-    : ModbusUdpSlaveBase(configuration, registers, useMbap: true)
+public sealed class ModbusUdpSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
+    : ModbusUdpSlaveBase(configuration, registers, useMbap: true, loggerFactory)
 {
 }
 
 /// <summary>Modbus RTU over UDP slave: сырые RTU-кадры без MBAP.</summary>
-public sealed class ModbusRtuOverUdpSlave(Configuration configuration, IRegisters registers)
-    : ModbusUdpSlaveBase(configuration, registers, useMbap: false)
+public sealed class ModbusRtuOverUdpSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
+    : ModbusUdpSlaveBase(configuration, registers, useMbap: false, loggerFactory)
 {
 }
 
 public abstract class ModbusUdpSlaveBase : IConnection
 {
     private readonly Configuration _configuration;
+    private readonly ILogger _logger;
     private readonly ModbusRequestProcessor _processor;
     private readonly bool _useMbap;
     private readonly bool _useCrc;
@@ -30,10 +33,11 @@ public abstract class ModbusUdpSlaveBase : IConnection
     private Task? _receiveTask;
     private volatile bool _running;
 
-    protected ModbusUdpSlaveBase(Configuration configuration, IRegisters registers, bool useMbap)
+    protected ModbusUdpSlaveBase(Configuration configuration, IRegisters registers, bool useMbap, ILoggerFactory? loggerFactory = null)
     {
         _configuration = configuration;
-        _processor = new ModbusRequestProcessor(configuration.Id, registers);
+        _logger = loggerFactory?.CreateLogger<ModbusUdpSlaveBase>() ?? NullLogger<ModbusUdpSlaveBase>.Instance;
+        _processor = new ModbusRequestProcessor(configuration.Id, registers, loggerFactory?.CreateLogger<ModbusRequestProcessor>());
         _useMbap = useMbap;
         _useCrc = useMbap ? configuration.UseCRC : true;
     }
@@ -42,6 +46,7 @@ public abstract class ModbusUdpSlaveBase : IConnection
     {
         if (_running) return;
         _udp = new UdpClient(new System.Net.IPEndPoint(_configuration.IP, _configuration.Port));
+        _logger.LogDebug("Modbus UDP slave слушает {Endpoint}.", _udp.Client.LocalEndPoint);
         _stopCts = new CancellationTokenSource();
         _running = true;
         _receiveTask = Task.Run(() => ReceiveLoopAsync(_stopCts.Token));
@@ -76,13 +81,14 @@ public abstract class ModbusUdpSlaveBase : IConnection
 
             try { await ProcessDatagramAsync(datagram, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (SocketException) when (!ct.IsCancellationRequested) { }
+            catch (SocketException ex) when (!ct.IsCancellationRequested) { _logger.LogDebug(ex, "Ошибка сетевой операции Modbus UDP."); }
         }
     }
 
     private async Task ProcessDatagramAsync(UdpReceiveResult datagram, CancellationToken ct)
     {
         ReadOnlySpan<byte> frame = datagram.Buffer;
+        _logger.LogTrace("Получена UDP-дейтаграмма от {Remote} ({Length} байт): {Data}", datagram.RemoteEndPoint, frame.Length, Convert.ToHexString(frame));
         ushort transactionId = 0;
         int payloadOffset = 0;
 
@@ -99,7 +105,11 @@ public abstract class ModbusUdpSlaveBase : IConnection
         if (_useCrc)
         {
             ushort receivedCrc = BinaryPrimitives.ReadUInt16LittleEndian(frame.Slice(frame.Length - 2, 2));
-            if (ModbusCrc.Calc(request) != receivedCrc) return;
+            if (ModbusCrc.Calc(request) != receivedCrc)
+            {
+                _logger.LogDebug("UDP-кадр от {Remote} отклонён: неверный CRC.", datagram.RemoteEndPoint);
+                return;
+            }
         }
 
         byte[]? response = _processor.Process(request);
@@ -111,5 +121,6 @@ public abstract class ModbusUdpSlaveBase : IConnection
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (_configuration.Timeout > 0) timeoutCts.CancelAfter(_configuration.Timeout);
         await _udp!.SendAsync(responseFrame, datagram.RemoteEndPoint, timeoutCts.Token);
+        _logger.LogTrace("Отправлен UDP-ответ для {Remote} ({Length} байт): {Data}", datagram.RemoteEndPoint, responseFrame.Length, Convert.ToHexString(responseFrame));
     }
 }
