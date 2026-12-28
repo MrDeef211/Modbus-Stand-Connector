@@ -165,9 +165,9 @@ public class ModbusRtuSlaveTests : IDisposable
         // вычислять размер строго по коду функции
         var pdu = new byte[] { DevId, ModbusTcpSlave.FnWriteMultiple, 0, 2, 0, 2, 4, 0x03, 0x09, 0x03, 0x78 };
         var frame = new byte[6 + pdu.Length];
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(0, 2), 9);   // tid
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(2, 2), 0);   // proto
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(4, 2), 3);     // <-- битый Length = 3
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(0, 2), 9);   // tid
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2, 2), 0);   // proto
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4, 2), 3);     // <-- битый Length = 3
         pdu.CopyTo(frame, 6);
 
         await SendAsync(frame);
@@ -197,9 +197,9 @@ public class ModbusRtuSlaveTests : IDisposable
         data.CopyTo(pdu, 2);
 
         var frame = new byte[6 + pdu.Length];
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(0, 2), tid);
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(2, 2), 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(4, 2), (ushort)pdu.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(0, 2), tid);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2, 2), 0);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4, 2), (ushort)pdu.Length);
         pdu.CopyTo(frame, 6);
         return frame;
     }
@@ -214,7 +214,7 @@ public class ModbusRtuSlaveTests : IDisposable
     {
         var hdr = new byte[6];
         await ReadExactAsync(hdr);
-        ushort len = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(4, 2));
+        ushort len = BinaryPrimitives.ReadUInt16BigEndian(hdr.AsSpan(4, 2));
         var body = new byte[len];
         await ReadExactAsync(body);
         return [.. hdr, .. body];
@@ -234,8 +234,8 @@ public class ModbusRtuSlaveTests : IDisposable
 
     private static (ushort Tid, byte[] Pdu) ParseFrame(byte[] frame)
     {
-        ushort tid = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(0, 2));
-        ushort len = BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(4, 2));
+        ushort tid = BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(0, 2));
+        ushort len = BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(4, 2));
         return (tid, frame.AsSpan(6, len).ToArray());
     }
 

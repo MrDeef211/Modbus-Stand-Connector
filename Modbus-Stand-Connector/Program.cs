@@ -39,7 +39,10 @@ public class Programm
         // Запуск работы
         connection.Start();
         client.Start();
-        Console.WriteLine($"Slave запущен: 127.0.0.1:{configuration.Port}, адрес {configuration.Id}, регистров: {registersCount}");
+        string endpoint = configuration.ModbusType == ModbusConnectionType.Serial
+            ? configuration.ModbusPortName
+            : $"{configuration.IP}:{configuration.Port}";
+        Console.WriteLine($"Slave запущен: {configuration.ModbusType}, {endpoint}, адрес {configuration.Id}, регистров: {registersCount}");
         Console.WriteLine("Нажмите Esc для выхода.");
 
         while (true)
@@ -56,9 +59,7 @@ public class Programm
                     Console.Write($"\x1b[{3}A" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
                     Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
                     Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
                     Console.Write($"\x1b[{3}A");
-
                 }
             }
         }
@@ -99,7 +100,27 @@ public class Programm
                     $"Неизвестный тип соединения '{configuration.StandType}'.");
         }
 
-        services.AddSingleton<IConnection, ModbusTcpSlave>();
+        switch (configuration.ModbusType)
+        {
+            case ModbusConnectionType.Tcp:
+                services.AddSingleton<IConnection, ModbusTcpSlave>();
+                break;
+            case ModbusConnectionType.Udp:
+                services.AddSingleton<IConnection, ModbusUdpSlave>();
+                break;
+            case ModbusConnectionType.Serial:
+                services.AddSingleton<IConnection, ModbusSerialSlave>();
+                break;
+            case ModbusConnectionType.RtuOverTcp:
+                services.AddSingleton<IConnection, ModbusRtuOverTcpSlave>();
+                break;
+            case ModbusConnectionType.RtuOverUdp:
+                services.AddSingleton<IConnection, ModbusRtuOverUdpSlave>();
+                break;
+            default:
+                throw new InvalidDataException(
+                    $"Неизвестный тип подключения Modbus '{configuration.ModbusType}'.");
+        }
 
         return services.BuildServiceProvider();
     }

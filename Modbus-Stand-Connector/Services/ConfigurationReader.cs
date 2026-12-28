@@ -1,206 +1,148 @@
-﻿using IniParser;
+using IniParser;
 using IniParser.Model;
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Model;
 using System.IO.Ports;
 using System.Net;
-using System.Reflection.Emit;
 using System.Text;
 
-namespace Modbus_Stand_Connector.Services
+namespace Modbus_Stand_Connector.Services;
+
+internal static class ConfigurationReader
 {
-    internal static class ConfigurationReader
-    {
-        private static readonly Lazy<FileIniDataParser> _iniParser =
-            new(() => new FileIniDataParser());
+    private static readonly Lazy<FileIniDataParser> IniParser = new(() => new FileIniDataParser());
 
-        public static Configuration ReadConfiguration(string? path) =>
-            Path.GetExtension(path)?.ToLowerInvariant() switch
-            {
-                ".ini" => ReadIniConfiguration(path!),
-                _ => ReadDefaultConfiguration()
-            };
-
-        public static Configuration ReadDefaultConfiguration() => new();
-
-        public static Configuration ReadIniConfiguration(string path)
+    public static Configuration ReadConfiguration(string? path) =>
+        Path.GetExtension(path)?.ToLowerInvariant() switch
         {
-            if (!File.Exists(path))
-            {
-                throw new FileNotFoundException(
-                    "Файл конфигурации не найден", path);
-            }
+            ".ini" => ReadIniConfiguration(path!),
+            _ => ReadDefaultConfiguration()
+        };
 
-            IniData data = _iniParser.Value.ReadFile(path, Encoding.UTF8);
+    public static Configuration ReadDefaultConfiguration() => new();
 
-            string? ipS = data["Modbus"]["IP"];
-            string? portS = data["Modbus"]["Port"];
-            string? idS = data["Modbus"]["ID"];
-            string? timeoutS = data["Modbus"]["Timeout"];
-            string? crcS = data["Modbus"]["UseSrc"];
+    public static Configuration ReadIniConfiguration(string path)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException("Файл конфигурации не найден", path);
 
-            string? typeS = data["Stand"]["Type"];
-            string? connectionS = data["Stand"]["Connection"];
-            string? portNameS = data["Stand"]["PortName"];
-            string? standIPS = data["Stand"]["IP"];
-            string? standPortS = data["Stand"]["Port"];
+        IniData data = IniParser.Value.ReadFile(path, Encoding.UTF8);
+        ModbusConnectionType modbusType = ParseEnum(
+            data["Modbus"]["Type"], ModbusConnectionType.Tcp, path, "Modbus", "Type");
 
+        bool modbusUsesNetwork = modbusType is ModbusConnectionType.Tcp or ModbusConnectionType.Udp
+            or ModbusConnectionType.RtuOverTcp or ModbusConnectionType.RtuOverUdp;
+        IPAddress modbusIp = modbusUsesNetwork
+            ? ParseIp(data["Modbus"]["IP"], path, "Modbus", "IP")
+            : IPAddress.Loopback;
+        int modbusPort = modbusUsesNetwork
+            ? ParseInt(data["Modbus"]["Port"], path, "Modbus", "Port")
+            : 502;
+        string modbusPortName = NullIfWhiteSpace(data["Modbus"]["PortName"]) ?? "COM1";
 
+        int id = ParseInt(data["Modbus"]["ID"], path, "Modbus", "ID");
+        if (id is < 1 or > 247)
+            throw new InvalidDataException($"В файле '{path}' в блоке [Modbus] поле 'ID' должно содержать число от 1 до 247.");
+        int timeout = ParseInt(data["Modbus"]["Timeout"], path, "Modbus", "Timeout");
+        bool.TryParse(data["Modbus"]["UseSrc"], out bool useCrc);
 
-            if (string.IsNullOrWhiteSpace(typeS))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Stand] отсутствует " +
-                    "обязательное поле 'Type'.");
-            }
+        int modbusBaudRate = ParseOptionalInt(data["Modbus"]["BaudRate"], 9600, path, "Modbus", "BaudRate");
+        int modbusDataBits = ParseOptionalInt(data["Modbus"]["DataBits"], 8, path, "Modbus", "DataBits");
+        Parity modbusParity = ParseEnum(data["Modbus"]["Parity"], Parity.None, path, "Modbus", "Parity");
+        Handshake modbusHandshake = ParseEnum(data["Modbus"]["Handshake"], Handshake.None, path, "Modbus", "Handshake");
+        StopBits modbusStopBits = ParseStopBits(data["Modbus"]["StopBits"], path, "Modbus");
 
-            if (!Enum.TryParse(connectionS, true, out ConnectionType connection) ||
-                !Enum.IsDefined(typeof(ConnectionType), connection))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Stand] отсутствует " +
-                    "или записано некорректно обязательное поле 'Connection'.");
-            }
+        string standType = NullIfWhiteSpace(data["Stand"]["Type"])
+            ?? throw MissingField(path, "Stand", "Type");
+        ConnectionType standConnection = ParseRequiredEnum<ConnectionType>(
+            data["Stand"]["Connection"], path, "Stand", "Connection");
+        string standBlock = $"Stand.{standType}";
 
-            if (string.IsNullOrWhiteSpace(portNameS))
-            {
-                portNameS = null;
-            }
+        var stand = new StandConfiguration(
+            NullIfWhiteSpace(data["Stand"]["PortName"]),
+            ParseOptionalIp(data["Stand"]["IP"]),
+            ParseNullableInt(data["Stand"]["Port"]),
+            ParseInt(data[standBlock]["BaudRate"], path, standBlock, "BaudRate"),
+            ParseInt(data[standBlock]["StopBits"], path, standBlock, "StopBits"),
+            ParseInt(data[standBlock]["DataBits"], path, standBlock, "DataBits"),
+            ParseRequiredEnum<Parity>(data[standBlock]["Parity"], path, standBlock, "Parity"),
+            ParseRequiredEnum<Handshake>(data[standBlock]["Handshake"], path, standBlock, "Handshake"),
+            ParseInt(data[standBlock]["Encoding"], path, standBlock, "Encoding"),
+            ParseInt(data[standBlock]["LineCapacity"], path, standBlock, "LineCapacity"))
+        {
+            FlowControl = ParseRequiredEnum<FlowControl>(
+                data[standBlock]["FlowControl"], path, standBlock, "FlowControl")
+        };
 
-            if (!IPAddress.TryParse(standIPS, out IPAddress? standIP))
-            {
-                standIP = null;
-            }
-
-            if (!int.TryParse(standPortS, out int standPort))
-            {
-                standPort = -1;
-            }
-
-            string standBlock = $"Stand.{typeS}";
-
-            string? baudRateS = data[standBlock]["BaudRate"];
-            string? stopBitsS = data[standBlock]["StopBits"];
-            string? dataBitsS = data[standBlock]["DataBits"];
-            string? parityS = data[standBlock]["Parity"];
-            string? flowControlS = data[standBlock]["FlowControl"];
-            string? handshakeS = data[standBlock]["Handshake"];
-            string? encodingS = data[standBlock]["Encoding"];
-            string? lineCapacityS = data[standBlock]["LineCapacity"];
-
-            if (!IPAddress.TryParse(ipS, out IPAddress? ip))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Modbus] отсутствует " +
-                    "или записано некорректно обязательное поле 'IP'.");
-            }
-
-            if (!int.TryParse(portS, out int port))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Modbus] отсутствует " +
-                    "или записано некорректно обязательное поле 'Port'.");
-            }
-
-            if (!int.TryParse(idS, out int id) || id is < 1 or > 255)
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Modbus] поле 'ID' " +
-                    "должно содержать число от 1 до 255.");
-            }
-
-            if (!int.TryParse(timeoutS, out int timeout))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [Modbus] отсутствует " +
-                    "или записано некорректно обязательное поле 'Timeout'.");
-            }
-
-            if (!int.TryParse(baudRateS, out int baudRate))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'BaudRate'.");
-            }
-
-            if (!int.TryParse(stopBitsS, out int stopBits))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'StopBits'.");
-            }
-
-            if (!int.TryParse(dataBitsS, out int dataBits))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'DataBits'.");
-            }
-
-            if (!int.TryParse(encodingS, out int encoding))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'Encoding'.");
-            }
-
-            if (!int.TryParse(lineCapacityS, out int lineCapacity))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'LineCapacity'.");
-            }
-
-            if (!Enum.TryParse(parityS, true, out Parity parity) ||
-                !Enum.IsDefined(typeof(Parity), parity))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'Parity'.");
-            }
-
-            if (!Enum.TryParse(flowControlS, true, out FlowControl flowControl) ||
-                !Enum.IsDefined(typeof(FlowControl), flowControl))
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'FlowControl'.");
-            }
-
-            if (!Enum.TryParse(handshakeS, true, out Handshake handshake) ||
-                !Enum.IsDefined(typeof(Handshake), handshake))  
-            {
-                throw new InvalidDataException(
-                    $"В файле '{path}' в блоке [{standBlock}] отсутствует " +
-                    "или записано некорректно обязательное поле 'Handshake'.");
-            }
-
-            bool.TryParse(crcS, out bool useCrc);
-
-            var standConfiguration = new StandConfiguration(
-                portNameS,
-                standIP,
-                standPort == -1 ? null : standPort,
-                baudRate,
-                stopBits,
-                dataBits,
-                parity,
-                handshake,
-                encoding,
-                lineCapacity)
-            {
-                FlowControl = flowControl
-            };
-
-            return new Configuration(
-                ip,
-                port,
-                (byte)id,
-                timeout,
-                useCrc,
-                typeS,
-                connection,
-                standConfiguration);
-        }
+        return new Configuration
+        {
+            IP = modbusIp,
+            Port = modbusPort,
+            Id = (byte)id,
+            Timeout = timeout,
+            UseCRC = useCrc,
+            ModbusType = modbusType,
+            ModbusPortName = modbusPortName,
+            ModbusBaudRate = modbusBaudRate,
+            ModbusDataBits = modbusDataBits,
+            ModbusParity = modbusParity,
+            ModbusStopBits = modbusStopBits,
+            ModbusHandshake = modbusHandshake,
+            StandType = standType,
+            ConnectionType = standConnection,
+            Stand = stand
+        };
     }
+
+    private static int ParseInt(string? value, string path, string section, string field)
+    {
+        if (!int.TryParse(value, out int result)) throw MissingField(path, section, field);
+        return result;
+    }
+
+    private static int ParseOptionalInt(string? value, int defaultValue, string path, string section, string field) =>
+        string.IsNullOrWhiteSpace(value) ? defaultValue : ParseInt(value, path, section, field);
+
+    private static int? ParseNullableInt(string? value) =>
+        int.TryParse(value, out int result) ? result : null;
+
+    private static IPAddress ParseIp(string? value, string path, string section, string field)
+    {
+        if (!IPAddress.TryParse(value, out IPAddress? result)) throw MissingField(path, section, field);
+        return result;
+    }
+
+    private static IPAddress? ParseOptionalIp(string? value) =>
+        IPAddress.TryParse(value, out IPAddress? result) ? result : null;
+
+    private static TEnum ParseRequiredEnum<TEnum>(string? value, string path, string section, string field)
+        where TEnum : struct, Enum
+    {
+        if (!Enum.TryParse(value, true, out TEnum result) || !Enum.IsDefined(result))
+            throw MissingField(path, section, field);
+        return result;
+    }
+
+    private static TEnum ParseEnum<TEnum>(string? value, TEnum defaultValue, string path, string section, string field)
+        where TEnum : struct, Enum =>
+        string.IsNullOrWhiteSpace(value) ? defaultValue : ParseRequiredEnum<TEnum>(value, path, section, field);
+
+    private static StopBits ParseStopBits(string? value, string path, string section)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return StopBits.One;
+        return value.Trim() switch
+        {
+            "1" => StopBits.One,
+            "2" => StopBits.Two,
+            "3" or "1.5" or "1,5" => StopBits.OnePointFive,
+            _ => throw new InvalidDataException(
+                $"В файле '{path}' в блоке [{section}] поле 'StopBits' должно быть 1, 2 или 3 (1,5).")
+        };
+    }
+
+    private static InvalidDataException MissingField(string path, string section, string field) =>
+        new($"В файле '{path}' в блоке [{section}] отсутствует или записано некорректно обязательное поле '{field}'.");
+
+    private static string? NullIfWhiteSpace(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
 }

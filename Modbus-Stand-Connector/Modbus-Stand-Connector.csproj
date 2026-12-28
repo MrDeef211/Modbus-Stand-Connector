@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MSC.Modbus-Slave\MSC.Modbus-Slave.csproj" />
+    <InternalsVisibleTo Include="Modbus-Stand-Connector.Tests" />
   </ItemGroup>
 
 </Project>
