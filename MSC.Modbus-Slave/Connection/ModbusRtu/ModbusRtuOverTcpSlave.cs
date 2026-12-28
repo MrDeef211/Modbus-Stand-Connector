@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
@@ -9,17 +11,20 @@ namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 public sealed class ModbusRtuOverTcpSlave : IConnection
 {
     private readonly TcpListener _listener;
+    private readonly ILogger _logger;
     private readonly ModbusRtuStreamHandler _handler;
     private CancellationTokenSource? _stopCts;
     private Task? _acceptTask;
     private TcpClient? _currentClient;
     private volatile bool _running;
 
-    public ModbusRtuOverTcpSlave(Configuration configuration, IRegisters registers)
+    public ModbusRtuOverTcpSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
     {
+        _logger = loggerFactory?.CreateLogger<ModbusRtuOverTcpSlave>() ?? NullLogger<ModbusRtuOverTcpSlave>.Instance;
         _listener = new TcpListener(configuration.IP, configuration.Port);
         _handler = new ModbusRtuStreamHandler(
-            new ModbusRequestProcessor(configuration.Id, registers), configuration.Timeout);
+            new ModbusRequestProcessor(configuration.Id, registers, loggerFactory?.CreateLogger<ModbusRequestProcessor>()),
+            configuration.Timeout, loggerFactory?.CreateLogger<ModbusRtuStreamHandler>());
     }
 
     public void Start()
@@ -27,6 +32,7 @@ public sealed class ModbusRtuOverTcpSlave : IConnection
         if (_running) return;
         _stopCts = new CancellationTokenSource();
         _listener.Start();
+        _logger.LogDebug("RTU over TCP listener запущен на {Endpoint}.", _listener.LocalEndpoint);
         _running = true;
         _acceptTask = Task.Run(() => AcceptLoopAsync(_stopCts.Token));
     }
@@ -59,12 +65,14 @@ public sealed class ModbusRtuOverTcpSlave : IConnection
             try
             {
                 _currentClient = client;
+                _logger.LogDebug("Принято RTU over TCP-подключение от {Remote}.", client.Client.RemoteEndPoint);
                 await _handler.HandleAsync(client.GetStream(), ct);
             }
-            catch (Exception) when (!ct.IsCancellationRequested) { }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { _logger.LogWarning(ex, "Ошибка RTU over TCP-соединения."); }
             finally
             {
                 _currentClient = null;
+                _logger.LogDebug("RTU over TCP-подключение закрыто.");
                 client.Close();
             }
         }

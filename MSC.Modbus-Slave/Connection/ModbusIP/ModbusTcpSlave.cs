@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
@@ -17,6 +19,7 @@ public sealed class ModbusTcpSlave : IConnection
     private const int MbapHeaderSize = 6;
     private const int MaxPduSize = 254;
     private readonly TcpListener _listener;
+    private readonly ILogger _logger;
     private readonly ModbusRequestProcessor _processor;
     private readonly bool _useCrc;
     private readonly int _timeout;
@@ -25,12 +28,14 @@ public sealed class ModbusTcpSlave : IConnection
     private volatile bool _running;
     private TcpClient? _currentClient;
 
-    public ModbusTcpSlave(Configuration configuration, IRegisters registers)
-        : this(configuration.IP, configuration, registers) { }
+    public ModbusTcpSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
+        : this(configuration.IP, configuration, registers, loggerFactory) { }
 
-    public ModbusTcpSlave(IPAddress ip, Configuration configuration, IRegisters registers)
+    public ModbusTcpSlave(IPAddress ip, Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
     {
-        _processor = new ModbusRequestProcessor(configuration.Id, registers);
+        _logger = loggerFactory?.CreateLogger<ModbusTcpSlave>() ?? NullLogger<ModbusTcpSlave>.Instance;
+        _processor = new ModbusRequestProcessor(configuration.Id, registers,
+            loggerFactory?.CreateLogger<ModbusRequestProcessor>());
         _useCrc = configuration.UseCRC;
         _timeout = configuration.Timeout;
         _listener = new TcpListener(ip, configuration.Port);
@@ -41,6 +46,7 @@ public sealed class ModbusTcpSlave : IConnection
         if (_running) return;
         _stopCts = new CancellationTokenSource();
         _listener.Start();
+        _logger.LogDebug("Modbus TCP listener запущен на {Endpoint}.", _listener.LocalEndpoint);
         _running = true;
         _acceptTask = Task.Run(() => AcceptLoopAsync(_stopCts.Token));
     }
@@ -73,12 +79,14 @@ public sealed class ModbusTcpSlave : IConnection
             try
             {
                 _currentClient = client;
+                _logger.LogDebug("Принято TCP-подключение Modbus-мастера от {Remote}.", client.Client.RemoteEndPoint);
                 await HandleConnectionAsync(client, ct);
             }
-            catch (Exception) when (!ct.IsCancellationRequested) { }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { _logger.LogWarning(ex, "Ошибка TCP-соединения Modbus slave."); }
             finally
             {
                 _currentClient = null;
+                _logger.LogDebug("TCP-подключение Modbus-мастера закрыто.");
                 client.Close();
             }
         }
@@ -95,7 +103,11 @@ public sealed class ModbusTcpSlave : IConnection
             ushort transactionId = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(0, 2));
             ushort protocolId = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(2, 2));
             ushort declaredLength = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(4, 2));
-            if (protocolId != 0) return;
+            if (protocolId != 0)
+            {
+                _logger.LogWarning("Получен Modbus TCP-кадр с неподдерживаемым Protocol ID {ProtocolId}.", protocolId);
+                return;
+            }
 
             using var ioCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             if (_timeout > 0) ioCts.CancelAfter(_timeout);
@@ -106,15 +118,35 @@ public sealed class ModbusTcpSlave : IConnection
             {
                 var crcBuffer = new byte[2];
                 if (!await ModbusStreamReader.ReadExactAsync(stream, crcBuffer, ioCts.Token)) return;
-                if (ModbusCrc.Calc(request) != BinaryPrimitives.ReadUInt16LittleEndian(crcBuffer)) continue;
+                if (ModbusCrc.Calc(request) != BinaryPrimitives.ReadUInt16LittleEndian(crcBuffer))
+                {
+                    _logger.LogDebug("Modbus TCP-кадр отклонён: неверный дополнительный CRC.");
+                    continue;
+                }
             }
 
+            _logger.LogTrace("Получен Modbus TCP PDU, TransactionId={TransactionId}: {Pdu}", transactionId, Convert.ToHexString(request));
             byte[]? response = _processor.Process(request);
-            if (response is null) continue;
+            if (response is null)
+            {
+                _logger.LogTrace("Ответ Modbus TCP не требуется (TransactionId={TransactionId}).", transactionId);
+                continue;
+            }
             byte[] frame = MakeFrame(transactionId, response, _useCrc);
-            try { await stream.WriteAsync(frame, ioCts.Token); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-            catch (IOException) { return; }
+            try
+            {
+                await stream.WriteAsync(frame, ioCts.Token);
+                _logger.LogTrace("Отправлен Modbus TCP ответ, TransactionId={TransactionId}: {Frame}", transactionId, Convert.ToHexString(frame));
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning("Таймаут отправки Modbus TCP-ответа (TransactionId={TransactionId}).", transactionId);
+            }
+            catch (IOException ex)
+            {
+                _logger.LogDebug(ex, "Ошибка записи в TCP-поток Modbus.");
+                return;
+            }
             catch (ObjectDisposedException) { return; }
         }
     }

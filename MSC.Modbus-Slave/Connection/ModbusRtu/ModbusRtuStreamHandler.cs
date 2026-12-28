@@ -1,9 +1,10 @@
+using Microsoft.Extensions.Logging;
 using MSC.Modbus_Slave.Connection.ModbusBase;
 
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
 /// <summary>Чтение RTU-кадров из потока TCP или последовательного порта.</summary>
-internal sealed class ModbusRtuStreamHandler(ModbusRequestProcessor processor, int timeout)
+internal sealed class ModbusRtuStreamHandler(ModbusRequestProcessor processor, int timeout, ILogger? logger = null)
 {
     public async Task HandleAsync(Stream stream, CancellationToken ct)
     {
@@ -16,13 +17,34 @@ internal sealed class ModbusRtuStreamHandler(ModbusRequestProcessor processor, i
             if (timeout > 0) ioCts.CancelAfter(timeout);
             byte[]? request = await ReadFrameAsync(stream, head, ioCts.Token);
             if (request is null) return;
-            if (!ModbusRtuFrame.HasValidCrc(request)) continue;
+            logger?.LogTrace("Получен RTU-кадр ({Length} байт): {Frame}", request.Length, Convert.ToHexString(request));
+            if (!ModbusRtuFrame.HasValidCrc(request))
+            {
+                logger?.LogDebug("RTU-кадр отклонён: неверный CRC ({Frame}).", Convert.ToHexString(request));
+                continue;
+            }
 
             byte[]? response = processor.Process(request.AsSpan(0, request.Length - 2));
-            if (response is null) continue;
-            try { await stream.WriteAsync(ModbusRtuFrame.AddCrc(response), ioCts.Token); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-            catch (IOException) { return; }
+            if (response is null)
+            {
+                logger?.LogTrace("Ответ RTU не требуется: кадр предназначен другому Unit ID.");
+                continue;
+            }
+            byte[] responseFrame = ModbusRtuFrame.AddCrc(response);
+            try
+            {
+                await stream.WriteAsync(responseFrame, ioCts.Token);
+                logger?.LogTrace("Отправлен RTU-кадр ({Length} байт): {Frame}", responseFrame.Length, Convert.ToHexString(responseFrame));
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                logger?.LogWarning("Таймаут отправки RTU-ответа.");
+            }
+            catch (IOException ex)
+            {
+                logger?.LogDebug(ex, "Ошибка записи RTU-ответа в поток.");
+                return;
+            }
             catch (ObjectDisposedException) { return; }
         }
     }
