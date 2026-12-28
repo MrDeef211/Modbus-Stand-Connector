@@ -8,7 +8,7 @@ namespace Modbus_Stand_Connector.StandClient
     internal class SerialTerminalClient(IRegisterParser parser, StandConfiguration configuration) : IClient
     {        
         private readonly IRegisterParser _parser = parser;
-        private readonly StringBuilder _line = new(capacity: 96);
+        private readonly StringBuilder _line = new(configuration.LineCapacity);
         private readonly Lock _sync = new();
         private SerialPort? _port;
         private Thread? _thread;
