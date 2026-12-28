@@ -1,3 +1,4 @@
+using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.IO.Ports;

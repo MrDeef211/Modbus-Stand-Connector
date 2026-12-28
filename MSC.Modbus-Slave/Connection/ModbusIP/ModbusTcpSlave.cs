@@ -1,10 +1,11 @@
+using MSC.Modbus_Slave.Connection.ModbusBase;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 
-namespace MSC.Modbus_Slave.Connection.ModbusRtu;
+namespace MSC.Modbus_Slave.Connection.ModbusIP;
 
 /// <summary>Modbus TCP slave: MBAP поверх TCP.</summary>
 public sealed class ModbusTcpSlave : IConnection

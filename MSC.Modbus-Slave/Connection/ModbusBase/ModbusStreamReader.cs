@@ -1,4 +1,4 @@
-namespace MSC.Modbus_Slave.Connection.ModbusRtu;
+namespace MSC.Modbus_Slave.Connection.ModbusBase;
 
 internal static class ModbusStreamReader
 {

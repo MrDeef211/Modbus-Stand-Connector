@@ -1,4 +1,4 @@
-using MSC.Modbus_Slave.Connection.ModbusRtu;
+using MSC.Modbus_Slave.Connection.ModbusBase;
 using Xunit;
 
 namespace Modbus_Stand_Connector.Tests;

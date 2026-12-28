@@ -1,9 +1,11 @@
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 
-namespace MSC.Modbus_Slave.Connection.ModbusRtu;
+namespace MSC.Modbus_Slave.Connection.ModbusBase;
 
-/// <summary>Общая обработка Modbus PDU (Unit ID + Function + Data) для всех транспортов.</summary>
+/// <summary>
+/// Общая обработка Modbus PDU (Unit ID + Function + Data) для всех транспортов.
+/// </summary>
 public sealed class ModbusRequestProcessor
 {
     public const byte FnReadHolding = 0x03;

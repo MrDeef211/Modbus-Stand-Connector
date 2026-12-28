@@ -1,4 +1,4 @@
-namespace MSC.Modbus_Slave.Connection.ModbusRtu;
+namespace MSC.Modbus_Slave.Connection.ModbusBase;
 
 /// <summary>
 /// CRC16 (полином 0xA001, инициализация 0xFFFF) — стандартный CRC Modbus RTU.

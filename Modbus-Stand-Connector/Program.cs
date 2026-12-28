@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Modbus_Stand_Connector.Services;
 using Modbus_Stand_Connector.StandClient;
 using MSC.Modbus_Slave.Connection;
+using MSC.Modbus_Slave.Connection.ModbusIP;
 using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;

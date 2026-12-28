@@ -1,3 +1,4 @@
+using MSC.Modbus_Slave.Connection.ModbusBase;
 using System.Buffers.Binary;
 
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;

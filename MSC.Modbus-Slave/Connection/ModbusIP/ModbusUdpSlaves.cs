@@ -1,9 +1,11 @@
+using MSC.Modbus_Slave.Connection.ModbusBase;
+using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Net.Sockets;
 
-namespace MSC.Modbus_Slave.Connection.ModbusRtu;
+namespace MSC.Modbus_Slave.Connection.ModbusIP;
 
 /// <summary>Modbus UDP slave: MBAP поверх UDP.</summary>
 public sealed class ModbusUdpSlave(Configuration configuration, IRegisters registers)

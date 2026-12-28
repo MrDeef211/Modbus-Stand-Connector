@@ -1,3 +1,5 @@
+using MSC.Modbus_Slave.Connection.ModbusBase;
+
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
 /// <summary>Чтение RTU-кадров из потока TCP или последовательного порта.</summary>
