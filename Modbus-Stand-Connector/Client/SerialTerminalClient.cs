@@ -1,11 +1,12 @@
-﻿using System.IO.Ports;
+using Microsoft.Extensions.Logging;
+using System.IO.Ports;
 using System.Text;
 using Modbus_Stand_Connector.Services;
 using MSC.Modbus_Slave.Model;
 
 namespace Modbus_Stand_Connector.StandClient
 {
-    internal class SerialTerminalClient(IRegisterParser parser, StandConfiguration configuration) : IClient
+    internal class SerialTerminalClient(IRegisterParser parser, StandConfiguration configuration, ILogger<SerialTerminalClient>? logger = null) : IClient
     {        
         private readonly IRegisterParser _parser = parser;
         private readonly StringBuilder _line = new(configuration.LineCapacity);
@@ -39,6 +40,7 @@ namespace Modbus_Stand_Connector.StandClient
                 _running = true;
                 _thread = new Thread(ReceiveLoop) { IsBackground = true, Name = $"{configuration.StandPortName}TerminalClient" };
                 _thread.Start();
+                logger?.LogInformation("Подключение к прибору открыто: {PortName}", configuration.StandPortName);
             }
         }
 
@@ -52,6 +54,7 @@ namespace Modbus_Stand_Connector.StandClient
                 if (_port?.IsOpen == true) _port.Close();
                 _port?.Dispose();
                 _port = null;
+                logger?.LogInformation("Подключение к прибору закрыто.");
             }
         }
 
@@ -79,8 +82,9 @@ namespace Modbus_Stand_Connector.StandClient
                 catch (TimeoutException)
                 {
                 }
-                catch (Exception) when (_running)
+                catch (Exception ex) when (_running)
                 {
+                    logger?.LogWarning(ex, "Ошибка чтения из COM-порта {PortName}.", configuration.StandPortName);
                     _line.Clear();
                     Thread.Sleep(100);
                 }

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Modbus_Stand_Connector.Logging;
 using Modbus_Stand_Connector.Services;
 using Modbus_Stand_Connector.StandClient;
 using MSC.Modbus_Slave.Connection;
@@ -16,6 +18,18 @@ public class Programm
 
     public static void Main(string[] args)
     {
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(AppContext.BaseDirectory, "Logs"),
+            LogSettingsReader.ReadMinimumLevel());
+        using var loggerFactory = LoggerFactory.Create(builder =>
+        {
+            builder.ClearProviders();
+            builder.AddProvider(fileLoggerProvider);
+        });
+        ILogger logger = loggerFactory.CreateLogger("Program");
+        logger.LogInformation("Программа запущена. Папка логов: {LogsDirectory}",
+            Path.GetDirectoryName(fileLoggerProvider.CurrentFilePath));
+
         string path = (args.Length > 0 && File.Exists(args[0])) ? args[0] : defaultPath;
 
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -24,11 +38,12 @@ public class Programm
         try
         {
             // Инициализация
-            serviceProvider = InitializeServises(path);
+            serviceProvider = InitializeServises(path, loggerFactory);
             configuration = serviceProvider.GetRequiredService<Configuration>();
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "Ошибка инициализации: {ErrorMessage}", ex.Message);
             Console.WriteLine(ex.Message);
             return;
         }
@@ -39,6 +54,7 @@ public class Programm
         // Запуск работы
         connection.Start();
         client.Start();
+        logger.LogInformation("Клиент стенда и Modbus slave запущены.");
         string endpoint = configuration.ModbusType == ModbusConnectionType.Serial
             ? configuration.ModbusPortName
             : $"{configuration.IP}:{configuration.Port}";
@@ -66,14 +82,18 @@ public class Programm
         }
         client.Stop();
         connection.Stop();
+        logger.LogInformation("Клиент стенда и Modbus slave остановлены. Завершение программы.");
+        serviceProvider.Dispose();
     }
 
-    private static ServiceProvider InitializeServises(string path)
+    private static ServiceProvider InitializeServises(string path, ILoggerFactory loggerFactory)
     {
         Configuration configuration = ConfigurationReader.ReadConfiguration(path);
 
         var services = new ServiceCollection();
 
+        services.AddSingleton(loggerFactory);
+        services.AddLogging();
         services.AddSingleton(configuration);
         services.AddSingleton(configuration.Stand);
 
