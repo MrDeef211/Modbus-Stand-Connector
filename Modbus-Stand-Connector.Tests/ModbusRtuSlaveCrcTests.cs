@@ -73,9 +73,9 @@ public class ModbusRtuSlaveCrcTests : IDisposable
         data.CopyTo(pdu, 2);
 
         var frame = new byte[6 + pdu.Length + 2];
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(0, 2), tid);
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(2, 2), 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(4, 2), (ushort)pdu.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(0, 2), tid);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2, 2), 0);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4, 2), (ushort)pdu.Length);
         pdu.CopyTo(frame, 6);
 
         ushort crc = ModbusCrc.Calc(pdu);
@@ -88,12 +88,12 @@ public class ModbusRtuSlaveCrcTests : IDisposable
     {
         var hdr = new byte[6];
         await ReadExactAsync(hdr);
-        ushort len = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(4, 2));
+        ushort len = BinaryPrimitives.ReadUInt16BigEndian(hdr.AsSpan(4, 2));
 
         var body = new byte[len + 2]; // PDU + CRC16
         await ReadExactAsync(body);
 
-        ushort tid = BinaryPrimitives.ReadUInt16LittleEndian(hdr.AsSpan(0, 2));
+        ushort tid = BinaryPrimitives.ReadUInt16BigEndian(hdr.AsSpan(0, 2));
         ushort crc = BitConverter.ToUInt16(body, len);
         return (tid, body.AsSpan(0, len).ToArray(), crc);
     }
