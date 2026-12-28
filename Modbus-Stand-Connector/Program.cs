@@ -42,7 +42,8 @@ public class Programm
         string endpoint = configuration.ModbusType == ModbusConnectionType.Serial
             ? configuration.ModbusPortName
             : $"{configuration.IP}:{configuration.Port}";
-        Console.WriteLine($"Slave запущен: {configuration.ModbusType}, {endpoint}, адрес {configuration.Id}, регистров: {registersCount}");
+        Console.WriteLine($"Slave запущен: {configuration.ModbusType}, " +
+            $"{endpoint}, адрес {configuration.Id}, регистров: {configuration.Stand.LineCapacity * 4}");
         Console.WriteLine("Нажмите Esc для выхода.");
 
         while (true)
