@@ -4,7 +4,7 @@ using MSC.Modbus_Slave.Connection.ModbusBase;
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
 /// <summary>Чтение RTU-кадров из потока TCP или последовательного порта.</summary>
-internal sealed class ModbusRtuStreamHandler(ModbusRequestProcessor processor, int timeout, ILogger? logger = null)
+public sealed class ModbusRtuStreamHandler(ModbusRequestProcessor processor, int timeout, ILogger? logger = null)
 {
     public async Task HandleAsync(Stream stream, CancellationToken ct)
     {

@@ -1,9 +1,5 @@
 using MSC.Modbus_Slave.Connection;
-using System;
-using System.Collections.Generic;
 using System.Net;
-using System.IO.Ports;
-using System.Text;
 
 namespace MSC.Modbus_Slave.Model
 {
@@ -30,6 +26,7 @@ namespace MSC.Modbus_Slave.Model
                 field = value;
             }
         }
+
         public int Timeout
         {
             get;
@@ -43,22 +40,6 @@ namespace MSC.Modbus_Slave.Model
         public bool UseCRC { get; init; }
 
         public ModbusConnectionType ModbusType { get; init; }
-
-        public string ModbusPortName
-        {
-            get;
-            init
-            {
-                if (string.IsNullOrWhiteSpace(value)) throw new ArgumentOutOfRangeException(nameof(ModbusPortName), "Имя последовательного порта не может быть пустым");
-                field = value;
-            }
-        } = "COM1";
-
-        public int ModbusBaudRate { get; init; }
-        public int ModbusDataBits { get; init; }
-        public Parity ModbusParity { get; init; }
-        public StopBits ModbusStopBits { get; init; }
-        public Handshake ModbusHandshake { get; init; }
 
         public string StandType
         {
@@ -76,19 +57,13 @@ namespace MSC.Modbus_Slave.Model
 
         public Configuration()
         {
-            ConnectionType = ConnectionType.Serial;
+            ConnectionType = ConnectionType.Tcp;
             IP = IPAddress.Loopback;
             Port = 502;
             Id = 1;
             Timeout = 500;
             UseCRC = false;
             ModbusType = ModbusConnectionType.Tcp;
-            ModbusPortName = "COM1";
-            ModbusBaudRate = 9600;
-            ModbusDataBits = 8;
-            ModbusParity = Parity.None;
-            ModbusStopBits = StopBits.One;
-            ModbusHandshake = Handshake.None;
             StandType = "TM12";
             Stand = new();
         }
