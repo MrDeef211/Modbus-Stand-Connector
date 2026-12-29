@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusBase;
+using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.IO.Ports;
@@ -10,7 +12,7 @@ namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 /// <summary>Modbus RTU slave через последовательный порт.</summary>
 public sealed class ModbusSerialSlave : IConnection
 {
-    private readonly Configuration _configuration;
+    private readonly SerialConfiguration _configuration;
     private readonly ILogger _logger;
     private readonly ModbusRtuStreamHandler _handler;
     private readonly Lock _sync = new();
@@ -19,7 +21,7 @@ public sealed class ModbusSerialSlave : IConnection
     private Task? _receiveTask;
     private volatile bool _running;
 
-    public ModbusSerialSlave(Configuration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
+    public ModbusSerialSlave(SerialConfiguration configuration, IRegisters registers, ILoggerFactory? loggerFactory = null)
     {
         _configuration = configuration;
         _logger = loggerFactory?.CreateLogger<ModbusSerialSlave>() ?? NullLogger<ModbusSerialSlave>.Instance;

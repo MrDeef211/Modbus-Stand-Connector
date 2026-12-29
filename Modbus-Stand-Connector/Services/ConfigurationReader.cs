@@ -3,13 +3,12 @@ using IniParser.Model;
 using Modbus_Stand_Connector.Configurations;
 using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Model;
-using System.IO.Ports;
 using System.Net;
 using System.Text;
 
 namespace Modbus_Stand_Connector.Services;
 
-internal static class ConfigurationReader
+internal static partial class ConfigurationReader
 {
     private static readonly Lazy<FileIniDataParser> IniParser = new(() => new FileIniDataParser());
 
@@ -32,10 +31,20 @@ internal static class ConfigurationReader
 
         ModbusConnectionType modbusType = ParseOptionalEnum(
             data["Modbus"]["Type"], defaults.ModbusType, path, "Modbus", "Type");
+        string standType = ParseRequiredString(data["Stand"]["Type"], path, "Stand", "Type");
+        ConnectionType standConnection = ParseRequiredEnum<ConnectionType>(
+            data["Stand"]["Connection"], path, "Stand", "Connection");
+
+#if !SERIAL_SUPPORTED
+        if (modbusType == ModbusConnectionType.Serial || standConnection == ConnectionType.Serial)
+            throw new InvalidDataException(
+                $"В файле '{path}' выбран Serial. Этот транспорт доступен только в Windows-сборке; " +
+                "на других системах используйте Config.ini с TCP/UDP-подключением.");
+#endif
 
         bool modbusUsesNetwork = modbusType is ModbusConnectionType.Tcp or ModbusConnectionType.Udp
             or ModbusConnectionType.RtuOverTcp or ModbusConnectionType.RtuOverUdp;
-        bool modbusUsesSerial = modbusType == ModbusConnectionType.Serial;
+        bool standUsesNetwork = standConnection is ConnectionType.Tcp or ConnectionType.Udp;
 
         IPAddress modbusIp = modbusUsesNetwork
             ? ParseRequiredIp(data["Modbus"]["IP"], path, "Modbus", "IP")
@@ -43,9 +52,6 @@ internal static class ConfigurationReader
         int modbusPort = modbusUsesNetwork
             ? ParseRequiredInt(data["Modbus"]["Port"], path, "Modbus", "Port")
             : defaults.Port;
-        string modbusPortName = modbusUsesSerial
-            ? ParseRequiredString(data["Modbus"]["PortName"], path, "Modbus", "PortName")
-            : defaults.ModbusPortName;
 
         int id = ParseRequiredInt(data["Modbus"]["ID"], path, "Modbus", "ID");
         if (id is < 1 or > 247)
@@ -53,46 +59,22 @@ internal static class ConfigurationReader
         int timeout = ParseRequiredInt(data["Modbus"]["Timeout"], path, "Modbus", "Timeout");
         bool useCrc = ParseOptionalBool(data["Modbus"]["UseSrc"], defaults.UseCRC, path, "Modbus", "UseSrc");
 
-        int modbusBaudRate = modbusUsesSerial
-            ? ParseRequiredInt(data["Modbus"]["BaudRate"], path, "Modbus", "BaudRate")
-            : defaults.ModbusBaudRate;
-        int modbusDataBits = modbusUsesSerial
-            ? ParseRequiredInt(data["Modbus"]["DataBits"], path, "Modbus", "DataBits")
-            : defaults.ModbusDataBits;
-        Parity modbusParity = modbusUsesSerial
-            ? ParseRequiredEnum<Parity>(data["Modbus"]["Parity"], path, "Modbus", "Parity")
-            : defaults.ModbusParity;
-        Handshake modbusHandshake = modbusUsesSerial
-            ? ParseRequiredEnum<Handshake>(data["Modbus"]["Handshake"], path, "Modbus", "Handshake")
-            : defaults.ModbusHandshake;
-        StopBits modbusStopBits = modbusUsesSerial
-            ? ParseRequiredStopBits(data["Modbus"]["StopBits"], path, "Modbus")
-            : defaults.ModbusStopBits;
-
-        string standType = ParseRequiredString(data["Stand"]["Type"], path, "Stand", "Type");
-        ConnectionType standConnection = ParseRequiredEnum<ConnectionType>(
-            data["Stand"]["Connection"], path, "Stand", "Connection");
         string standBlock = $"Stand.{standType}";
         StandConfiguration standDefaults = new DefaultStandConfiguration().Get(standType);
-
-        var stand = new StandConfiguration(
-            ParseStringOrDefault(data["Stand"]["PortName"], standDefaults.StandPortName, path, "Stand", "PortName"),
-            ParseIpOrDefault(data["Stand"]["IP"], standDefaults.IP, path, "Stand", "IP"),
-            ParseIntOrDefault(data["Stand"]["Port"], standDefaults.Port, path, "Stand", "Port"),
-            ParseIntOrDefault(data[standBlock]["BaudRate"], standDefaults.BaudRate, path, standBlock, "BaudRate"),
-            ParseIntOrDefault(data[standBlock]["StopBits"], standDefaults.StopBits, path, standBlock, "StopBits"),
-            ParseIntOrDefault(data[standBlock]["DataBits"], standDefaults.DataBits, path, standBlock, "DataBits"),
-            ParseEnumOrDefault(data[standBlock]["Parity"], standDefaults.Parity, path, standBlock, "Parity"),
-            ParseEnumOrDefault(data[standBlock]["Handshake"], standDefaults.Handshake, path, standBlock, "Handshake"),
-            ParseIntOrDefault(data[standBlock]["Encoding"], standDefaults.Encoding, path, standBlock, "Encoding"),
-            ParseIntOrDefault(data[standBlock]["LineCapacity"], standDefaults.LineCapacity, path, standBlock, "LineCapacity"),
-            ParseIntOrDefault(data[standBlock]["IndicationsCount"], standDefaults.IndicationsCount, path, standBlock, "IndicationsCount"))
+        var stand = new StandConfiguration
         {
-            FlowControl = ParseEnumOrDefault(
-                data[standBlock]["FlowControl"], standDefaults.FlowControl, path, standBlock, "FlowControl")
+            IP = standUsesNetwork
+                ? ParseRequiredIp(data["Stand"]["IP"], path, "Stand", "IP")
+                : standDefaults.IP,
+            Port = standUsesNetwork
+                ? ParseRequiredInt(data["Stand"]["Port"], path, "Stand", "Port")
+                : standDefaults.Port,
+            Encoding = ParseIntOrDefault(data[standBlock]["Encoding"], standDefaults.Encoding, path, standBlock, "Encoding"),
+            LineCapacity = ParseIntOrDefault(data[standBlock]["LineCapacity"], standDefaults.LineCapacity, path, standBlock, "LineCapacity"),
+            IndicationsCount = ParseIntOrDefault(data[standBlock]["IndicationsCount"], standDefaults.IndicationsCount, path, standBlock, "IndicationsCount")
         };
 
-        return new Configuration
+        var configuration = new Configuration
         {
             IP = modbusIp,
             Port = modbusPort,
@@ -100,16 +82,17 @@ internal static class ConfigurationReader
             Timeout = timeout,
             UseCRC = useCrc,
             ModbusType = modbusType,
-            ModbusPortName = modbusPortName,
-            ModbusBaudRate = modbusBaudRate,
-            ModbusDataBits = modbusDataBits,
-            ModbusParity = modbusParity,
-            ModbusStopBits = modbusStopBits,
-            ModbusHandshake = modbusHandshake,
             StandType = standType,
             ConnectionType = standConnection,
             Stand = stand
         };
+
+#if SERIAL_SUPPORTED
+        if (modbusType == ModbusConnectionType.Serial || standConnection == ConnectionType.Serial)
+            return CreateSerialConfiguration(data, path, configuration);
+#endif
+
+        return configuration;
     }
 
     private static string ParseRequiredString(string? value, string path, string section, string field)
@@ -164,20 +147,6 @@ internal static class ConfigurationReader
         return result;
     }
 
-    private static StopBits ParseRequiredStopBits(string? value, string path, string section)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            throw MissingField(path, section, "StopBits");
-        return value.Trim() switch
-        {
-            "1" => StopBits.One,
-            "2" => StopBits.Two,
-            "3" or "1.5" or "1,5" => StopBits.OnePointFive,
-            _ => throw new InvalidDataException(
-                $"В файле '{path}' в блоке [{section}] поле 'StopBits' должно быть 1, 2 или 3 (1,5).")
-        };
-    }
-
     private static string ParseStringOrDefault(
         string? value, string defaultValue, string path, string section, string field) =>
         string.IsNullOrWhiteSpace(value)
@@ -190,16 +159,6 @@ internal static class ConfigurationReader
         if (string.IsNullOrWhiteSpace(value))
             return UseDefault(defaultValue, path, section, field);
         if (!int.TryParse(value, out int result))
-            throw InvalidField(path, section, field);
-        return result;
-    }
-
-    private static IPAddress ParseIpOrDefault(
-        string? value, IPAddress defaultValue, string path, string section, string field)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return UseDefault(defaultValue, path, section, field);
-        if (!IPAddress.TryParse(value, out IPAddress? result))
             throw InvalidField(path, section, field);
         return result;
     }
