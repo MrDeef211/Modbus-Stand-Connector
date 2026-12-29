@@ -67,17 +67,21 @@ public class Programm
             var keyInfo = Console.ReadKey(intercept: true);
             if (keyInfo.Key == ConsoleKey.Escape)
             {
+                int confirmationLine = Console.CursorTop;
+
                 Console.WriteLine("Вы уверены? \nEnter - Да \nEsc - Отмена");
                 keyInfo = Console.ReadKey(intercept: true);
+
                 if (keyInfo.Key == ConsoleKey.Enter)
                     break;
-                else
+
+                for (int line = 0; line < 3; line++)
                 {
-                    Console.Write($"\x1b[{3}A" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-                    Console.Write($"\x1b[{1}B" + "\r" + new string(' ', Console.WindowWidth - 1) + "\r");
-                    Console.Write($"\x1b[{3}A");
+                    Console.SetCursorPosition(0, confirmationLine + line);
+                    Console.Write(new string(' ', Console.WindowWidth - 1));
                 }
+
+                Console.SetCursorPosition(0, confirmationLine);
             }
         }
         client.Stop();
