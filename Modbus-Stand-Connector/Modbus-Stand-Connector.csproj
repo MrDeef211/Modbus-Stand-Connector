@@ -8,6 +8,10 @@
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableSerial>false</EnableSerial>
+    <EnableSerial Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">true</EnableSerial>
+    <EnableSerial Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win-'))">true</EnableSerial>
+    <DefineConstants Condition="'$(EnableSerial)' == 'true'">$(DefineConstants);SERIAL_SUPPORTED</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MSC.Modbus-Slave\MSC.Modbus-Slave.csproj" />
+    <ProjectReference Include="..\Modbus-Stand-Connector.Serial\Modbus-Stand-Connector.Serial.csproj" Condition="'$(EnableSerial)' == 'true'" />
     <InternalsVisibleTo Include="Modbus-Stand-Connector.Tests" />
   </ItemGroup>
 

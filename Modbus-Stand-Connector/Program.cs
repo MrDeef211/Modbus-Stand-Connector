@@ -14,7 +14,7 @@ namespace Modbus_Stand_Connector;
 
 public class Programm
 {
-    const string defaultPath = "Config.ini";
+    private const string DefaultPath = "Config.ini";
 
     public static void Main(string[] args)
     {
@@ -30,14 +30,13 @@ public class Programm
         logger.LogInformation("Программа запущена. Папка логов: {LogsDirectory}",
             Path.GetDirectoryName(fileLoggerProvider.CurrentFilePath));
 
-        string path = (args.Length > 0 && File.Exists(args[0])) ? args[0] : defaultPath;
+        string path = (args.Length > 0 && File.Exists(args[0])) ? args[0] : DefaultPath;
 
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         ServiceProvider serviceProvider;
         Configuration configuration;
         try
         {
-            // Инициализация
             serviceProvider = InitializeServises(path, loggerFactory);
             configuration = serviceProvider.GetRequiredService<Configuration>();
         }
@@ -51,13 +50,17 @@ public class Programm
         IConnection connection = serviceProvider.GetRequiredService<IConnection>();
         IClient client = serviceProvider.GetRequiredService<IClient>();
 
-        // Запуск работы
         connection.Start();
         client.Start();
         logger.LogInformation("Клиент стенда и Modbus slave запущены.");
-        string endpoint = configuration.ModbusType == ModbusConnectionType.Serial
-            ? configuration.ModbusPortName
-            : $"{configuration.IP}:{configuration.Port}";
+        string endpoint = $"{configuration.IP}:{configuration.Port}";
+#if SERIAL_SUPPORTED
+        if (configuration.ModbusType == ModbusConnectionType.Serial &&
+            configuration is SerialConfiguration serialConfiguration)
+        {
+            endpoint = serialConfiguration.ModbusPortName;
+        }
+#endif
         Console.WriteLine($"Slave запущен: {configuration.ModbusType}, " +
             $"{endpoint}, адрес {configuration.Id}, регистров: {configuration.Stand.IndicationsCount * 4}");
         Console.WriteLine("Нажмите Esc для выхода.");
@@ -100,12 +103,16 @@ public class Programm
         services.AddLogging();
         services.AddSingleton(configuration);
         services.AddSingleton(configuration.Stand);
+#if SERIAL_SUPPORTED
+        if (configuration is SerialConfiguration serialConfiguration)
+            services.AddSingleton(serialConfiguration);
+        if (configuration.Stand is SerialStandConfiguration serialStand)
+            services.AddSingleton(serialStand);
+#endif
 
         services.AddSingleton<IRegisters>(sp => new RegisterBlock(
             configuration.Stand.IndicationsCount * 4,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<RegisterBlock>()));
-
-
 
         switch (configuration.StandType.ToUpperInvariant())
         {
@@ -120,13 +127,18 @@ public class Programm
 
         switch (configuration.ConnectionType)
         {
+#if SERIAL_SUPPORTED
             case ConnectionType.Serial:
                 services.AddSingleton<IClient, SerialTerminalClient>();
+                break;
+#endif
+            case ConnectionType.Tcp:
+                services.AddSingleton<IClient, TcpTerminalClient>();
                 break;
 
             default:
                 throw new InvalidDataException(
-                    $"Неизвестный тип соединения '{configuration.StandType}'.");
+                    $"Тип соединения стенда '{configuration.ConnectionType}' не поддерживается этой сборкой.");
         }
 
         switch (configuration.ModbusType)
@@ -137,9 +149,11 @@ public class Programm
             case ModbusConnectionType.Udp:
                 services.AddSingleton<IConnection, ModbusUdpSlave>();
                 break;
+#if SERIAL_SUPPORTED
             case ModbusConnectionType.Serial:
                 services.AddSingleton<IConnection, ModbusSerialSlave>();
                 break;
+#endif
             case ModbusConnectionType.RtuOverTcp:
                 services.AddSingleton<IConnection, ModbusRtuOverTcpSlave>();
                 break;
