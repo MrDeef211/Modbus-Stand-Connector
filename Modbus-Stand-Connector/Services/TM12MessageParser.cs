@@ -1,15 +1,15 @@
 using Microsoft.Extensions.Logging;
+using MSC.Modbus_Slave.Registers;
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using MSC.Modbus_Slave.Registers;
 
 namespace Modbus_Stand_Connector.Services
 {
     public class TM12MessageParser(IRegisters registers, ILogger<TM12MessageParser>? logger = null) : IRegisterParser
     {
-        private const double CodeAbsent = double.NaN;  
+        private const double CodeAbsent = double.NaN;
 
         private readonly IRegisters _registers = registers;
         private TimeSpan _lastTime;
@@ -26,7 +26,7 @@ namespace Modbus_Stand_Connector.Services
 
             ushort[] all = _registers.GetAll();
             Span<ushort> number = stackalloc ushort[4];
-            for(int ch = 0; ch < 12; ch++)
+            for (int ch = 0; ch < 12; ch++)
             {
                 switch (channels[ch].State)
                 {
@@ -98,7 +98,7 @@ namespace Modbus_Stand_Connector.Services
             time = default;
             line = line.TrimEnd('\r', '\n');
 
-            if (line.Length < 9 || line[0] == '<') return false;  
+            if (line.Length < 9 || line[0] == '<') return false;
             if (!TimeSpan.TryParse(line.AsSpan(0, 8), CultureInfo.InvariantCulture, out time))
                 return false;
 
@@ -118,7 +118,7 @@ namespace Modbus_Stand_Connector.Services
                     channels = null;
                     return false;
                 }
-                    
+
             }
             return true;
         }

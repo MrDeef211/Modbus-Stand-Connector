@@ -2,7 +2,9 @@ using System.IO.Ports;
 
 namespace MSC.Modbus_Slave.Model;
 
-/// <summary>Настройки стенда, необходимые только для последовательного порта.</summary>
+/// <summary>
+/// Настройки стенда, необходимые только для последовательного порта.
+/// </summary>
 public class SerialStandConfiguration : StandConfiguration
 {
     public string StandPortName

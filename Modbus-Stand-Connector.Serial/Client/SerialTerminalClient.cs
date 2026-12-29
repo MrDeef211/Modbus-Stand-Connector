@@ -6,7 +6,9 @@ using System.Text;
 
 namespace Modbus_Stand_Connector.StandClient;
 
-/// <summary>Клиент терминального протокола стенда через последовательный порт.</summary>
+/// <summary>
+/// Клиент терминального протокола стенда через последовательный порт.
+/// </summary>
 public sealed class SerialTerminalClient : TerminalClientBase
 {
     private readonly SerialStandConfiguration _configuration;

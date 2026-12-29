@@ -1,15 +1,15 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using MSC.Modbus_Slave.Connection;
 using MSC.Modbus_Slave.Connection.ModbusBase;
-using MSC.Modbus_Slave.Connection.ModbusRtu;
 using MSC.Modbus_Slave.Model;
 using MSC.Modbus_Slave.Registers;
 using System.IO.Ports;
 
 namespace MSC.Modbus_Slave.Connection.ModbusRtu;
 
-/// <summary>Modbus RTU slave через последовательный порт.</summary>
+/// <summary>
+/// Modbus RTU slave через последовательный порт.
+/// </summary>
 public sealed class ModbusSerialSlave : IConnection
 {
     private readonly SerialConfiguration _configuration;

@@ -2,7 +2,9 @@ using System.IO.Ports;
 
 namespace MSC.Modbus_Slave.Model;
 
-/// <summary>Настройки Modbus, необходимые только для последовательного порта.</summary>
+/// <summary>
+/// Настройки Modbus, необходимые только для последовательного порта.
+/// </summary>
 public class SerialConfiguration : Configuration
 {
     public string ModbusPortName

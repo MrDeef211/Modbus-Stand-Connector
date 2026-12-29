@@ -6,7 +6,9 @@ using System.Text;
 
 namespace Modbus_Stand_Connector.StandClient;
 
-/// <summary>Общий построчный приём терминального протокола стенда.</summary>
+/// <summary>
+/// Общий построчный приём терминального протокола стенда.
+/// </summary>
 public abstract class TerminalClientBase : IClient
 {
     private readonly IRegisterParser _parser;

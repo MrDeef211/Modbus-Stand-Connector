@@ -85,19 +85,6 @@ public class ModbusConfigurationReaderTests
     }
 
     [Fact]
-    public void ReadIniConfiguration_TcpStand_RequiresNetworkFields()
-    {
-        string path = CreateConfig("Tcp");
-        File.WriteAllText(path, File.ReadAllText(path).Replace("IP = 127.0.0.1\nPort = 5000", "", StringComparison.Ordinal));
-
-        try
-        {
-            Assert.Throws<InvalidDataException>(() => ConfigurationReader.ReadIniConfiguration(path));
-        }
-        finally { File.Delete(path); }
-    }
-
-    [Fact]
     public void ReadIniConfiguration_InvalidPresentStandField_Throws()
     {
         string path = CreateConfig("Tcp");

@@ -5,7 +5,9 @@ using System.Net.Sockets;
 
 namespace Modbus_Stand_Connector.StandClient;
 
-/// <summary>Клиент терминального протокола стенда через TCP.</summary>
+/// <summary>
+/// Клиент терминального протокола стенда через TCP.
+/// </summary>
 internal sealed class TcpTerminalClient : TerminalClientBase
 {
     private readonly StandConfiguration _configuration;
