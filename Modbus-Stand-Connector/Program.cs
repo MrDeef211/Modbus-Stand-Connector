@@ -59,7 +59,7 @@ public class Programm
             ? configuration.ModbusPortName
             : $"{configuration.IP}:{configuration.Port}";
         Console.WriteLine($"Slave запущен: {configuration.ModbusType}, " +
-            $"{endpoint}, адрес {configuration.Id}, регистров: {configuration.Stand.LineCapacity * 4}");
+            $"{endpoint}, адрес {configuration.Id}, регистров: {configuration.Stand.IndicationsCount * 4}");
         Console.WriteLine("Нажмите Esc для выхода.");
 
         while (true)
