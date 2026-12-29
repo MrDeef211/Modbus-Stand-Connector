@@ -15,14 +15,16 @@ public class ConfigurationTests
         Assert.Equal((byte)1, c.Id);
         Assert.Equal(500, c.Timeout);
         Assert.False(c.UseCRC);
-        Assert.Equal("COM1", c.Stand.StandPortName);
+        Assert.Equal(ConnectionType.Tcp, c.ConnectionType);
+        Assert.Equal(IPAddress.Loopback, c.Stand.IP);
+        Assert.Equal(502, c.Stand.Port);
     }
 
     [Fact]
     public void Port_Zero_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration { Port = 0 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(IPAddress.Loopback, -1, 1, 200, false, "TM12", ConnectionType.Serial, new()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration(IPAddress.Loopback, -1, 1, 200, false, "TM12", ConnectionType.Tcp, new()));
     }
 
     [Fact]
@@ -37,9 +39,11 @@ public class ConfigurationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Configuration { Timeout = -1 });
     }
 
+#if SERIAL_SUPPORTED
     [Fact]
     public void StandPortName_Empty_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new StandConfiguration { StandPortName = "" });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SerialStandConfiguration { StandPortName = "" });
     }
+#endif
 }
